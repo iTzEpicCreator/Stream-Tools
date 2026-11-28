@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ITZTE Chat Ticker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; color: #FFFFFF; }
+  #ticker { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  .item {
+    position: absolute; top: 50%; left: 0;
+    display: flex; align-items: center; gap: 0.35em;
+    white-space: nowrap; line-height: 1; will-change: transform;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+  }
+  .diamond { width: 0.26em; height: 0.26em; transform: rotate(45deg); margin-right: 0.3em; flex: none; }
+  .tag { font-size: 0.55em; font-weight: 700; padding: 0.22em 0.5em; border-radius: 0.3em; letter-spacing: 0.03em; flex: none; text-shadow: none; }
+  .tag.twitch  { background: #9146FF; color: #FFFFFF; }
+  .tag.youtube { background: #FF0033; color: #FFFFFF; }
+  .tag.kick    { background: #53FC18; color: #000000; }
+  .tag.tiktok  { background: #FE2C55; color: #FFFFFF; }
+  .name { font-weight: 700; }
+  .msg  { font-weight: 600; }
+  .msg img { height: 1.15em; vertical-align: middle; margin: 0 0.05em; }
+  #status {
+    position: absolute; right: 8px; bottom: 6px; display: none;
+    font: 600 16px 'Barlow Condensed', Arial, sans-serif;
+    color: #FFFFFF; background: rgba(194, 65, 58, 0.9); padding: 4px 8px; border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+<div id="ticker"></div>
+<div id="status"></div>
+<script>
+/* =====================================================================
+   SETTINGS - everything you might want to change is in this block.
+   Any of these can also be overridden in the browser source URL, e.g.
+   chat-ticker.html?speed=160&size=36&test=1
+   ===================================================================== */
+const CONFIG = {
+  // Streamer.bot WebSocket server (Servers/Clients > WebSocket Server)
+  host: '127.0.0.1',          // ?host=
+  port: 8090,                 // ?port=
+
+  // Which platforms to show (these come through Streamer.bot)
+  platforms: ['Twitch', 'YouTube', 'Kick'],   // ?platforms=Twitch,Kick
+
+  // TikTok chat comes from the TikFinity desktop app (it must be open)
+  tiktok: true,               // ?tiktok=0 to turn off
+  tiktokHost: '127.0.0.1',
+  tiktokPort: 21213,          // TikFinity's local Events API port
+
+  // Movement
+  speed: 140,                 // ?speed=   pixels per second
+  catchUp: 0.12,              //           extra speed per waiting message, so busy chat never lags far behind
+  gap: 90,                    // ?gap=     space between messages, px
+
+  // Look
+  fontSize: 34,               // ?size=    px
+  textColour: '#FFFFFF',      //           message text
+  accentColour: '#A970FF',    //           diamond before each message
+  showPlatformTag: true,      // ?tags=0   hide the Twitch / YouTube / Kick pill
+  background: 'transparent',  // ?bg=      e.g. 0B0B0FCC for a dark strip (hex without #)
+
+  // Filtering
+  maxLength: 300,             // ?max=     very long messages are cut off with …
+  hideCommands: true,         // ?commands=1 to show messages starting with !
+  // Bots to hide - add any of yours here (capitals don't matter)
+  ignoreUsers: [
+    'BakaOwnage',
+    'StreamElements', 'Streamlabs', 'Nightbot', 'Moobot', 'Fossabot',
+    'Sery_Bot', 'WizeBot', 'SoundAlerts', 'BotRix', 'BotRixOficial', 'KickBot', 'ITZTE_BOT', 'iTzTerryEpicVods',
+  ],                          // ?ignore=name1,name2  (replaces this list)
+  hideNamesEndingInBot: false, // ?botnames=0  also hides any name ending in "bot" (catches most bots automatically)
+
+  // Optional message to scroll when chat is quiet (leave '' for none)
+  idleText: '',               // ?idle=
+  idleAfter: 60,              // ?idleafter=  seconds of quiet before it shows
+
+  // Preview without live chat (or add ?test=1 to the URL)
+  testMode: false,
+};
+
+/* ---------- URL overrides ---------- */
+(() => {
+  const q = new URLSearchParams(location.search);
+  const num = (k, key) => { if (q.has(k) && !isNaN(+q.get(k))) CONFIG[key] = +q.get(k); };
+  if (q.has('host')) CONFIG.host = q.get('host');
+  num('port', 'port'); num('speed', 'speed'); num('gap', 'gap'); num('size', 'fontSize');
+  num('max', 'maxLength'); num('idleafter', 'idleAfter');
+  if (q.has('platforms')) CONFIG.platforms = q.get('platforms').split(',').map(s => s.trim()).filter(Boolean);
+  if (q.has('tags')) CONFIG.showPlatformTag = q.get('tags') !== '0';
+  if (q.has('tiktok')) CONFIG.tiktok = q.get('tiktok') !== '0';
+  if (q.has('commands')) CONFIG.hideCommands = q.get('commands') !== '1';
+  if (q.has('botnames')) CONFIG.hideNamesEndingInBot = q.get('botnames') !== '0';
+  if (q.has('ignore')) CONFIG.ignoreUsers = q.get('ignore').split(',').map(s => s.trim()).filter(Boolean);
+  if (q.has('idle')) CONFIG.idleText = q.get('idle');
+  if (q.has('bg')) CONFIG.background = '#' + q.get('bg').replace('#', '');
+  if (q.get('test') === '1') CONFIG.testMode = true;
+})();
+
+document.body.style.fontSize = CONFIG.fontSize + 'px';
+document.body.style.color = CONFIG.textColour;
+document.body.style.background = CONFIG.background;
+
+/* ---------- Streamer.bot events per platform ---------- */
+const EVENTS = { Twitch: ['ChatMessage'], YouTube: ['Message'], Kick: ['ChatMessage'] };
+const PLATFORM_LABEL = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick', tiktok: 'TikTok' };
+const NAME_FALLBACK = { twitch: '#BF94FF', youtube: '#FF6B81', kick: '#53FC18', tiktok: '#25F4EE', other: '#5BC8F5' };
+
+/* ---------- helpers ---------- */
+const pick = (...vals) => {
+  for (const v of vals) if (typeof v === 'string' && v.trim() !== '') return v;
+  return '';
+};
+const safeUrl = u => (typeof u === 'string' && /^https?:\/\//i.test(u)) ? u : '';
+function readableColour(hex, platform) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return NAME_FALLBACK[platform] || NAME_FALLBACK.other;
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => {
+    c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  const lum = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  return lum < 0.18 ? (NAME_FALLBACK[platform] || NAME_FALLBACK.other) : '#' + m[1];
+}
+
+/* Streamer.bot payloads differ a little between platforms and versions,
+   so this reads every shape it might arrive in. */
+function parseChat(platform, d) {
+  d = d || {};
+  const msgObj = (d.message && typeof d.message === 'object') ? d.message : null;
+  const user = d.user || (msgObj && msgObj.user) || {};
+  const name = pick(msgObj && msgObj.displayName, msgObj && msgObj.username,
+                    user.name, user.displayName, user.display_name, user.login, user.username,
+                    d.displayName, d.userName, d.username);
+  const text = pick(typeof d.message === 'string' ? d.message : '',
+                    msgObj && msgObj.message, msgObj && msgObj.text,
+                    d.text, d.messageText, d.rawInput);
+  const colour = pick(msgObj && msgObj.color, user.color, d.color);
+  const emotes = (msgObj && Array.isArray(msgObj.emotes) && msgObj.emotes) || (Array.isArray(d.emotes) && d.emotes) || [];
+  const parts = (Array.isArray(d.parts) && d.parts) || (msgObj && Array.isArray(msgObj.parts) && msgObj.parts) || null;
+  const altNames = [msgObj && msgObj.username, user.login, user.username, user.name, d.username, d.userName];
+  return { platform, name, text, colour, emotes, parts, altNames };
+}
+
+function allowed(p) {
+  if (!p.name || !p.text) return false;
+  const ignore = new Set(CONFIG.ignoreUsers.map(u => u.toLowerCase().replace(/^@/, '')));
+  const names = [p.name, ...(p.altNames || [])].filter(Boolean).map(n => String(n).toLowerCase().replace(/^@/, ''));
+  if (names.some(n => ignore.has(n))) return false;
+  if (CONFIG.hideNamesEndingInBot && names.some(n => /bot$/.test(n.replace(/[^a-z0-9]/g, '')))) return false;
+  if (CONFIG.hideCommands && p.text.trim().startsWith('!')) return false;
+  return true;
+}
+
+/* ---------- building one ticker item ---------- */
+function appendText(container, text, budget) {
+  if (budget.left <= 0) return;
+  let t = text;
+  if (t.length > budget.left) t = t.slice(0, Math.max(0, budget.left - 1)) + '…';
+  budget.left -= t.length;
+  container.appendChild(document.createTextNode(t));
+}
+function appendEmote(container, url, alt) {
+  const img = document.createElement('img');
+  img.src = url; img.alt = alt;
+  container.appendChild(img);
+}
+function buildMessage(p) {
+  const span = document.createElement('span');
+  span.className = 'msg';
+  const budget = { left: CONFIG.maxLength };
+
+  if (p.parts && p.parts.length) {
+    for (const part of p.parts) {
+      const url = safeUrl(part.imageUrl || part.url);
+      if ((part.type === 'emote' || part.type === 'emoji' || part.type === 'cheer') && url) appendEmote(span, url, part.text || '');
+      else appendText(span, String(part.text ?? ''), budget);
+    }
+    return span;
+  }
+
+  const emoteMap = new Map();
+  for (const e of p.emotes) {
+    const url = safeUrl(e.imageUrl || e.url);
+    if (e.name && url) emoteMap.set(e.name, url);
+  }
+  if (!emoteMap.size) { appendText(span, p.text, budget); return span; }
+  for (const token of p.text.split(/(\s+)/)) {
+    if (emoteMap.has(token)) appendEmote(span, emoteMap.get(token), token);
+    else appendText(span, token, budget);
+  }
+  return span;
+}
+function buildItem(p) {
+  const el = document.createElement('div');
+  el.className = 'item';
+  const diamond = document.createElement('span');
+  diamond.className = 'diamond';
+  diamond.style.background = CONFIG.accentColour;
+  el.appendChild(diamond);
+  if (CONFIG.showPlatformTag && PLATFORM_LABEL[p.platform]) {
+    const tag = document.createElement('span');
+    tag.className = 'tag ' + p.platform;
+    tag.textContent = PLATFORM_LABEL[p.platform];
+    el.appendChild(tag);
+  }
+  if (p.name) {
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.name + ':';
+    name.style.color = readableColour(p.colour, p.platform);
+    el.appendChild(name);
+  }
+  el.appendChild(buildMessage(p));
+  return el;
+}
+
+/* ---------- ticker engine ---------- */
+const ticker = document.getElementById('ticker');
+const queue = [];
+const active = [];
+let lastActivity = performance.now();
+
+function enqueue(p) {
+  queue.push(p);
+  if (queue.length > 40) queue.splice(0, queue.length - 40); // drop the oldest if chat explodes
+  lastActivity = performance.now();
+}
+
+function spawn() {
+  const p = queue.shift();
+  const el = buildItem(p);
+  ticker.appendChild(el);
+  const width = ticker.clientWidth;
+  const last = active[active.length - 1];
+  const startX = last ? Math.max(width, last.x + last.el.offsetWidth + CONFIG.gap) : width;
+  active.push({ el, x: startX });
+  el.style.transform = `translate3d(${startX}px, -50%, 0)`;
+}
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - prev) / 1000);
+  prev = now;
+  const width = ticker.clientWidth;
+  const speed = CONFIG.speed * (1 + Math.min(queue.length, 8) * CONFIG.catchUp);
+
+  for (const it of active) {
+    it.x -= speed * dt;
+    it.el.style.transform = `translate3d(${it.x}px, -50%, 0)`;
+  }
+  while (active.length && active[0].x + active[0].el.offsetWidth < 0) {
+    active.shift().el.remove();
+  }
+  const last = active[active.length - 1];
+  if (queue.length && (!last || last.x + last.el.offsetWidth + CONFIG.gap <= width)) spawn();
+
+  if (CONFIG.idleText && !active.length && !queue.length &&
+      now - lastActivity > CONFIG.idleAfter * 1000) {
+    enqueue({ platform: '', name: '', text: CONFIG.idleText, colour: '', emotes: [], parts: null });
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- status (only shown for the first 20s, so it never sits on stream) ---------- */
+const statusEl = document.getElementById('status');
+const loadedAt = performance.now();
+const problems = {};
+function setStatus(key, text) {
+  if (text) { problems[key] = text; console.warn('[chat-ticker]', text); } else delete problems[key];
+  const all = Object.values(problems).join('  |  ');
+  const show = all && (performance.now() - loadedAt < 20000 || CONFIG.testMode);
+  statusEl.textContent = all;
+  statusEl.style.display = show ? 'block' : 'none';
+}
+setTimeout(() => { if (!CONFIG.testMode) statusEl.style.display = 'none'; }, 20000);
+
+/* ---------- Streamer.bot connection ---------- */
+let retry = 0;
+function connect() {
+  const url = `ws://${CONFIG.host}:${CONFIG.port}/`;
+  let ws;
+  try { ws = new WebSocket(url); } catch (e) { scheduleReconnect(); return; }
+
+  ws.onopen = () => {
+    retry = 0;
+    setStatus('sb', '');
+    console.log('[chat-ticker] connected to Streamer.bot at', url);
+    // one request per platform, so a platform this Streamer.bot version
+    // doesn't know about can't block the others
+    for (const [source, types] of Object.entries(EVENTS)) {
+      if (!CONFIG.platforms.includes(source)) continue;
+      ws.send(JSON.stringify({ request: 'Subscribe', id: 'ticker-' + source, events: { [source]: types } }));
+    }
+  };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m && m.status === 'error') console.warn('[chat-ticker] Streamer.bot said:', m);
+    if (!m || !m.event || !m.data) return;
+    const source = m.event.source;
+    if (!EVENTS[source] || !EVENTS[source].includes(m.event.type)) return;
+    const p = parseChat(source.toLowerCase(), m.data);
+    if (allowed(p)) enqueue(p);
+  };
+  ws.onclose = () => {
+    setStatus('sb', `Can't reach Streamer.bot on ${CONFIG.host}:${CONFIG.port} - check its WebSocket server is running`);
+    scheduleReconnect();
+  };
+  ws.onerror = () => {};
+}
+function scheduleReconnect() {
+  const delay = Math.min(10000, 1000 * Math.pow(2, retry++));
+  setTimeout(connect, delay);
+}
+
+
+/* ---------- TikTok via TikFinity's local Events API ---------- */
+let tiktokRetry = 0;
+function parseTikTok(d) {
+  d = d || {};
+  const user = d.user || {};
+  return {
+    platform: 'tiktok',
+    name: pick(d.nickname, user.nickname, d.uniqueId, user.uniqueId),
+    text: pick(d.comment, d.message, d.text),
+    colour: '', emotes: [], parts: null,
+    altNames: [d.uniqueId, user.uniqueId],
+  };
+}
+function connectTikFinity() {
+  const url = `ws://${CONFIG.tiktokHost}:${CONFIG.tiktokPort}/`;
+  let ws;
+  try { ws = new WebSocket(url); } catch (e) { retryTikFinity(); return; }
+  ws.onopen = () => { tiktokRetry = 0; setStatus('tt', ''); console.log('[chat-ticker] connected to TikFinity at', url); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (!m || m.event !== 'chat') return;   // ignores TikFinity's config handshake, gifts, likes etc.
+    const p = parseTikTok(m.data);
+    if (allowed(p)) enqueue(p);
+  };
+  ws.onclose = () => {
+    setStatus('tt', `Can't reach TikFinity on port ${CONFIG.tiktokPort} - is the TikFinity app open?`);
+    retryTikFinity();
+  };
+  ws.onerror = () => {};
+}
+function retryTikFinity() {
+  setTimeout(connectTikFinity, Math.min(10000, 1000 * Math.pow(2, tiktokRetry++)));
+}
+
+/* ---------- test mode ---------- */
+function startTestMode() {
+  const samples = [
+    { platform: 'twitch',  name: 'EpicCrewMember', colour: '#FF7AE5', text: 'LETS GO that rotation was clean' },
+    { platform: 'youtube', name: 'Jordan K',        colour: '',        text: 'first time catching ALGS live, this is mad' },
+    { platform: 'kick',    name: 'ringcloser99',    colour: '#53FC18', text: 'who are we backing for match point?' },
+    { platform: 'tiktok',  name: 'apexfan.uk',      colour: '',        text: 'just joined from TikTok, who is winning?' },
+    { platform: 'twitch',  name: 'iTzTerryEpic',    colour: '#A970FF', text: 'Welcome in everyone! Drop your prediction for the Match Point Finals in chat and let us see who calls it right this weekend' },
+  ];
+  let i = 0;
+  const push = () => { enqueue({ ...samples[i++ % samples.length], emotes: [], parts: null }); };
+  push(); setInterval(push, 2500);
+}
+
+/* ---------- start ---------- */
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {
+  requestAnimationFrame(t => { prev = t; requestAnimationFrame(frame); });
+  if (CONFIG.testMode) startTestMode();
+  connect();
+  if (CONFIG.tiktok) connectTikFinity();
+});
+</script>
+</body>
+</html>
