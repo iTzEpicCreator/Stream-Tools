@@ -133,11 +133,15 @@ It only posts while you're live (it checks viewers were seen in the last 15 mins
 
 Amounts accept numbers, `all`, `half` and `2k` style.
 
+**Sending commands from ChatRD:** if ChatRD sends your message to Twitch, YouTube and Kick at once, Epic Aura only runs it once. The same command from the same person on a different platform within 20 seconds is ignored (`IgnoreCrossPlatformDuplicates`, `DuplicateWindowSec`). This only covers Epic Aura commands, not your other Streamer.bot commands.
+
 ## Admin commands
 
 | Command | Example |
 |---|---|
 | Giveaway (owner only) | `!giveaway start 100 5 1000 Apex Coins` (cost per ticket, max tickets each, prize). Cost `0` = free, one entry each. Then `close`, `draw`, `reroll`, `cancel` (refunds), `end` |
+| Giveaway options (owner only) | Add any of these between the numbers and the prize: `followers` (must follow on Twitch), `followers 30d` (followed for 30+ days, also `2w`), `active 5` (seen on 5+ stream days in the last 30 days, any platform), and a time limit (`90s`, `10m`, `1h`, `1h30m`). Example: `!giveaway start 0 1 followers 30d active 5 10m Apex Coins`. Everything is checked before any Aura is taken. YouTube/Kick viewers pass the follower checks if they've linked a Twitch account. Timed giveaways post a 1 minute reminder, then close entries; you still type `!giveaway draw` unless `GiveawayAutoDraw = true` |
+| Sub and VIP bonus | Subs/members get `SubBonusEntries` (1) and VIPs get `VipBonusEntries` (1) free extra entries in every giveaway, on top of their tickets. Set either to 0 to turn it off |
 | Prediction | `!predict open Will we win? \| Win \| Top 5 \| Neither`, then `lock`, `result 2`, `cancel` (refunds) |
 | Community goal (owner only) | `!goal start 100k Cosplay Stream`, then `cancel` (refunds) or `end` |
 | Giveaway entries (owner only) | `!giveaway entries` saves everyone who has entered to `data\EpicAura\giveaway-entries.csv` (opens in Excel): name, platforms, tickets, chance of winning, and who won. Nothing is posted in chat. It also saves automatically every time you draw |
@@ -159,6 +163,8 @@ Everything adjustable is in the CONFIG blocks at the top of the code: currency n
 - YouTube and Kick viewers only earn while chatting (Streamer.bot can't see lurkers there). Twitch lurkers earn.
 - Heists, rings, duels and drops live in memory. If Streamer.bot restarts mid-game, those stakes are lost.
 - Keep chat lines under 200 characters, YouTube cuts off anything longer.
+- Stream days for `active` are counted from when this version was installed: someone is counted for a day when they're in the viewer list or use a command while you're live. They're kept through Aura resets.
+- Follow age is looked up from Twitch using Streamer.bot's connected broadcaster account. If it fails, the Streamer.bot log says why (usually: reconnect the broadcaster account so it has the follower permission).
 - Points have no cash value. If you run giveaways with real prizes, keep a free entry route (ticket cost 0).
 
 Made by iTzTerryEpic
