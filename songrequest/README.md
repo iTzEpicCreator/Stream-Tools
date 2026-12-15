@@ -13,7 +13,7 @@ The page does nothing if you load it as an OBS browser source. That's on purpose
 
 ## What you need
 - Streamer.bot with your platforms connected and the WebSocket server on, port `8090` ([Before you start](../README.md#before-you-start)).
-- A web browser: Firefox, Chrome, Edge or any other modern one.
+- A web browser: Chrome, Edge, Firefox or any other modern one.
 - Recommended: YouTube Premium, so requested songs play without adverts ([Adverts](#adverts)).
 - A free GitHub account, to host your own copy of the player page. YouTube won't play the page opened straight from a file on your PC (error 153), so it needs a web address.
 
