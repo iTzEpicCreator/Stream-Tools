@@ -14,7 +14,7 @@ The page does nothing if you load it as an OBS browser source. That's on purpose
 ## What you need
 - Streamer.bot with your platforms connected and the WebSocket server on, port `8090` ([Before you start](../README.md#before-you-start)).
 - Firefox.
-- Python, to serve the page locally ([python.org](https://www.python.org/downloads/), tick **Add python.exe to PATH**). YouTube refuses to play inside a page opened straight from a file (error 153), so the page has to come from a local web address.
+- A free GitHub account, to host your own copy of the player page. YouTube won't play the page opened straight from a file on your PC (error 153), so it needs a web address.
 
 ## Install
 
@@ -30,18 +30,23 @@ The page does nothing if you load it as an OBS browser source. That's on purpose
 
 3. Twitch channel points (optional): create a reward called `Song Request` in Streamer.bot with **User Input Required** ticked, and add it as a **Reward Redemption** trigger ([how](../README.md#add-a-channel-point-reward-twitch)). Refused requests (bad link, too long) are refunded automatically.
 
-### 2. Serve the player page
-1. Open a terminal in this `songrequest` folder (in File Explorer, click the address bar, type `cmd`, press Enter).
-2. Run `python -m http.server 8788 --bind 127.0.0.1`. Leave the window open while you're live.
-3. In Firefox, open `http://127.0.0.1:8788/songrequest.html`.
-4. Let it play sound: click the icon left of the address, **Autoplay**, **Allow Audio and Video**.
-5. Check the connection once with `http://127.0.0.1:8788/songrequest.html?debug=1`: it should say **Connected to Streamer.bot**.
+### 2. Host your own player page
+1. Sign in to GitHub and click **Fork** on this repo, to get your own copy.
+2. In your fork: **Settings > Pages**. Under **Build and deployment**, set **Source** to **Deploy from a branch**, branch `main`, folder `/ (root)`, and **Save**.
+3. After a minute or two your page is at `https://<your-github-name>.github.io/Stream-Tools/songrequest/songrequest.html`.
 
-### 3. OBS: capture it
-1. Add a **Window Capture** of the Firefox window for the card. To key out the background, open the page with `?bg=00ff00` and add a **Chroma Key** filter.
+Any other web host works too; upload `songrequest.html` and use its address. To change the page's settings (volume, colours, action name), edit `songrequest.html` in your copy.
+
+### 3. Open it in Firefox
+1. Open your page's address with `?bg=00ff00` on the end. Keep the tab open while you're live.
+2. Let it play sound: click the icon left of the address, **Autoplay**, **Allow Audio and Video**.
+3. Check the connection once by adding `&debug=1` to the address: it should say **Connected to Streamer.bot**. Remove it again before going live.
+
+### 4. OBS: capture it
+1. Add a **Window Capture** of the Firefox window for the card, and a **Chroma Key** filter (green) to remove the `?bg=00ff00` background.
 2. Add an **Application Audio Capture** of Firefox for the sound.
 
-### 4. Test
+### 5. Test
 Type `!sr https://www.youtube.com/watch?v=...` in chat. The song should start and the card should appear. `!queue` should list it.
 
 ## Commands
@@ -72,7 +77,7 @@ Type `!sr https://www.youtube.com/watch?v=...` in chat. The song should start an
 | `QueueListMax`, `TitleMaxLength` | `4`, `28` | Keeps `!queue` replies under YouTube's 200 characters |
 | Command names | `!sr`, `!skip`, ... | Rename any command here, and in the Commands tab to match |
 
-**`songrequest.html`** (`CONFIG` at the start of the `<script>` section):
+**`songrequest.html`** (`CONFIG` at the start of the `<script>` section; edit it in your hosted copy):
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -84,7 +89,7 @@ Type `!sr https://www.youtube.com/watch?v=...` in chat. The song should start an
 Address options: `?debug=1` shows connection and error messages, `?video=1` shows the YouTube player, `?bg=00ff00` sets a solid background for chroma key. Combine with `&`.
 
 ## Troubleshooting
-- **Nothing plays:** open the page with `?debug=1`. "Not connected" means the WebSocket server is off or on another port. Error 153 means the page was opened as a file; use the `http://127.0.0.1:8788/...` address.
+- **Nothing plays:** open the page with `?debug=1`. "Not connected" means the WebSocket server is off or on another port. Error 153 means the page was opened as a file; use your hosted address (step 2).
 - **"Embedding blocked" (error 101/150):** the uploader doesn't allow the song to play outside YouTube. It's skipped automatically; try another upload.
 - **`!queue` says empty while a song plays:** the action isn't called exactly `Song Request`, or the page isn't connected.
 - **Refunds don't happen:** the reward was made on Twitch's site. Recreate it in Streamer.bot.
