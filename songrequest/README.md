@@ -6,14 +6,15 @@ Viewers request YouTube songs from chat or with channel points. Songs play one a
 
 ## How it fits together
 - `SongRequest.cs` (Streamer.bot action) checks each request: a real YouTube link, not too long. It then sends the song to the player page.
-- `songrequest.html` (player page) runs in **Firefox**, plays the audio and shows the card. It tells Streamer.bot what's queued, so `!queue` and `!remove` can answer.
-- OBS captures the card (Window Capture) and the sound (Application Audio Capture) from Firefox.
+- `songrequest.html` (player page) runs in a normal web browser, plays the audio and shows the card. It tells Streamer.bot what's queued, so `!queue` and `!remove` can answer.
+- OBS captures the card (Window Capture) and the sound (Application Audio Capture) from that browser window.
 
-The page does nothing if you load it as an OBS browser source. That's on purpose, so a song never plays twice. YouTube's player is more reliable in a real browser.
+The page does nothing if you load it as an OBS browser source. That's on purpose, so a song never plays twice. Running it in a real browser also means YouTube's player is more reliable and you can sign in to your YouTube account (see [Adverts](#adverts)).
 
 ## What you need
 - Streamer.bot with your platforms connected and the WebSocket server on, port `8090` ([Before you start](../README.md#before-you-start)).
-- Firefox.
+- A web browser: Firefox, Chrome, Edge or any other modern one.
+- Recommended: YouTube Premium, so requested songs play without adverts ([Adverts](#adverts)).
 - A free GitHub account, to host your own copy of the player page. YouTube won't play the page opened straight from a file on your PC (error 153), so it needs a web address.
 
 ## Install
@@ -37,17 +38,24 @@ The page does nothing if you load it as an OBS browser source. That's on purpose
 
 Any other web host works too; upload `songrequest.html` and use its address. To change the page's settings (volume, colours, action name), edit `songrequest.html` in your copy.
 
-### 3. Open it in Firefox
+### 3. Open it in your browser
 1. Open your page's address with `?bg=00ff00` on the end. Keep the tab open while you're live.
-2. Let it play sound: click the icon left of the address, **Autoplay**, **Allow Audio and Video**.
+2. Let it play sound: browsers block sound until you allow it. In the site settings for your page (the icon left of the address), allow **autoplay** / **sound**.
 3. Check the connection once by adding `&debug=1` to the address: it should say **Connected to Streamer.bot**. Remove it again before going live.
 
 ### 4. OBS: capture it
-1. Add a **Window Capture** of the Firefox window for the card, and a **Chroma Key** filter (green) to remove the `?bg=00ff00` background.
-2. Add an **Application Audio Capture** of Firefox for the sound.
+1. Add a **Window Capture** of the browser window for the card, and a **Chroma Key** filter (green) to remove the `?bg=00ff00` background.
+2. Add an **Application Audio Capture** of the browser for the sound.
 
 ### 5. Test
 Type `!sr https://www.youtube.com/watch?v=...` in chat. The song should start and the card should appear. `!queue` should list it.
+
+## Adverts
+Songs play through YouTube's own player, so YouTube can show adverts before or during a song, live on your stream.
+
+**The recommended way to avoid them is YouTube Premium.** Sign in to your YouTube account in the browser you run the player in, and songs play without adverts.
+
+Some people use ad-blocking browser extensions instead. Blocking adverts isn't illegal, but it goes against YouTube's Terms of Service and is frowned upon, since adverts are how creators and YouTube get paid. We don't recommend it: Premium is the fair way, and it pays the artists whose music you're playing.
 
 ## Commands
 
@@ -93,4 +101,7 @@ Address options: `?debug=1` shows connection and error messages, `?video=1` show
 - **"Embedding blocked" (error 101/150):** the uploader doesn't allow the song to play outside YouTube. It's skipped automatically; try another upload.
 - **`!queue` says empty while a song plays:** the action isn't called exactly `Song Request`, or the page isn't connected.
 - **Refunds don't happen:** the reward was made on Twitch's site. Recreate it in Streamer.bot.
-- **The queue survives a page refresh** (saved in Firefox). Use `!clearsongs` to start fresh.
+- **The queue survives a page refresh** (saved in the browser). Use `!clearsongs` to start fresh.
+
+## Your responsibility
+These tools are shared as they are, free, with no warranty. How you set up and run them is up to you, and so is following the rules that apply: YouTube's Terms of Service, the rules of the platforms you stream on, and music copyright (many songs can get a stream muted or a VOD taken down). We take no responsibility for how anyone chooses to deploy or use them.
