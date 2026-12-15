@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<!--
+  BRB Clip Reel — standalone OBS Browser Source.
+
+  Point an OBS Browser Source's URL at this file (as a Local File). Plays a
+  random clip from CONFIG.channelLogin's Twitch channel, full length, then
+  moves to another at random, for as long as this source stays visible.
+
+  Author: iTzTerryEpic (twitch.tv/itzterryepic)
+  See README.md for setup, sharing, and troubleshooting notes.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="author" content="iTzTerryEpic">
+<title>BRB Clip Reel — built by iTzTerryEpic</title>
+<style>
+  html, body {
+    margin:0; padding:0; background:black; overflow:hidden;
+    width:100vw; height:100vh;
+  }
+  video { width:100%; height:100%; object-fit:contain; display:block; background:black; border-radius: var(--corner-radius); }
+
+  .video-frame {
+    position:absolute;
+    top:0; left:0;
+    width:100vw; height:100vh;
+    box-sizing:border-box;
+    padding: var(--border-width);
+    background: linear-gradient(270deg, var(--gradient-stops));
+    background-size:600% 600%;
+    animation: gradientShift var(--gradient-speed) ease infinite;
+    border-radius: var(--corner-radius);
+    overflow:hidden;
+  }
+  @keyframes gradientShift {
+    0%   { background-position:0% 50%; }
+    50%  { background-position:100% 50%; }
+    100% { background-position:0% 50%; }
+  }
+
+  /* ---- Overlay card ---- */
+  #overlayWrapper {
+    position:absolute;
+  }
+  #overlayFrame {
+    display:inline-flex;
+    border-radius:10px;
+  }
+  #overlayFrame.gradient-border {
+    padding: var(--gradient-border-width);
+    background: linear-gradient(270deg, var(--gradient-stops));
+    background-size:600% 600%;
+    animation: gradientShift var(--gradient-speed) ease infinite;
+  }
+  #overlayCard {
+    display:flex;
+    align-items:center;
+    gap:14px;
+    padding:14px 22px;
+    background:rgba(14,14,16,0.85);
+    border-radius:8px;
+    font-family:Segoe UI, Arial, sans-serif;
+  }
+  #overlayAvatar {
+    width:64px; height:64px;
+    border-radius:50%;
+    object-fit:cover;
+    border:3px solid #87CEFA;
+    flex-shrink:0;
+  }
+  #overlayText { display:flex; flex-direction:column; justify-content:center; min-width:0; }
+  #overlayHeader {
+    color:#87CEFA; font-size:15px; font-weight:700;
+    text-transform:uppercase; letter-spacing:1px; line-height:1.2;
+  }
+  #overlayTitle {
+    color:#FFFFFF; font-size:19px; font-weight:700; margin-top:4px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #overlayDate {
+    color:#B5B5B5; font-size:13px; margin-top:3px;
+  }
+
+  #status {
+    position:absolute; bottom:8px; left:8px;
+    font-family:Segoe UI, Arial, sans-serif; font-size:12px;
+    color:rgba(255,255,255,0.35);
+  }
+</style>
+</head>
+<body>
+
+<div class="video-frame" id="frame">
+  <video id="clipVideo" autoplay playsinline></video>
+</div>
+
+<div id="overlayWrapper">
+  <div id="overlayFrame">
+    <div id="overlayCard">
+      <img id="overlayAvatar" />
+      <div id="overlayText">
+        <div id="overlayHeader"></div>
+        <div id="overlayTitle"></div>
+        <div id="overlayDate"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="status"></div>
+
+<script>
+  // ============================================================
+  //  CONFIG — everything you'd want to tweak lives here
+  // ============================================================
+  const CONFIG = {
+    channelLogin: "itzterryepic",   // your Twitch login — the only line to change to share this
+
+    // 0 = no trim limit, full clip always plays
+    maxClipSeconds: 0,
+    bufferSeconds: 1,               // gap between clips
+
+    // ---- Which clips are in the pool ----
+    // Clips are pulled from each time window below. A clip is filed under the
+    // narrowest window it falls in (so LAST_MONTH holds clips from the past
+    // month that aren't already in LAST_WEEK), and each pick first chooses a
+    // window by its weight, then a random unplayed clip from that window.
+    // Equal weights spread playback evenly across your timeline; raise a
+    // window's weight to see more of it, or remove a window to exclude it.
+    // Valid windows: LAST_DAY, LAST_WEEK, LAST_MONTH, ALL_TIME.
+    clipRanges: [
+      { range: "LAST_WEEK",  weight: 1 },
+      { range: "LAST_MONTH", weight: 1 },
+      { range: "ALL_TIME",   weight: 1 }
+    ],
+    maxClipsPerRange: 300,          // most clips to load from each window
+
+    // ---- Top viewed mode ----
+    // When enabled, the time windows above are ignored and only your
+    // most-viewed clips of all time play (still shuffled, no repeats until
+    // every one has played). When disabled, clips are spread across the time
+    // windows as described above.
+    topViewed: {
+      enabled: false,
+      count: 30                     // how many of your most-viewed clips to use
+    },
+
+    // Every clip plays once before any repeats. When true, that play history
+    // is remembered between visits to the scene, so the cycle carries on
+    // where it left off instead of restarting each time the source loads.
+    rememberPlayed: true,
+
+    // ---- Animated gradient border around the clip video ----
+    enableGradientBorder: true,
+    gradientBorderWidthPx: 10,
+    gradientSpeedSeconds: 6,
+    gradientColors: ["#FFFFFF", "#87CEFA", "#B5B5B5", "#87CEFA"],
+
+    // ---- Rounded corners on the video player itself ----
+    enableRoundedCorners: true,
+    cornerRadiusPx: 24,
+
+    // ---- Overlay card (avatar / header / clip title / clip date) ----
+    overlay: {
+      enabled: true,           // master switch for the whole card
+
+      showAvatar: true,
+      showHeader: true,
+      showClipTitle: true,
+      showClipDate: true,
+
+      headerText: "BE RIGHT BACK",
+
+      // 1 = normal size, 1.25 = 25% bigger, etc. — scales the whole card
+      scale: 1,
+
+      // Animated gradient border around the card, matching the video's —
+      // shares the same colours/speed from the video border config above,
+      // but has its own width since the card is much smaller than the
+      // full video frame (a thick border reads better on the big frame
+      // than it does on a small card).
+      enableGradientBorder: true,
+      gradientBorderWidthPx: 4,
+
+      // How far inside the video edges the card sits — bigger gap keeps it
+      // clearly separated from the outer gradient border instead of touching it
+      insetPx: 40,
+
+      // Caps how wide the card can grow, so it reads as sitting inside the
+      // play zone rather than stretching toward the edges
+      maxWidthPx: 420,
+
+      // One of: top-left, top-center, top-right, center-left, center,
+      // center-right, bottom-left, bottom-center, bottom-right
+      position: "bottom-left"
+    }
+  };
+
+  const TWITCH_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"; // Twitch's own public web client ID
+
+  // ============================================================
+  //  SETUP
+  // ============================================================
+  const frame = document.getElementById("frame");
+  const video = document.getElementById("clipVideo");
+  const statusEl = document.getElementById("status");
+  const overlayWrapper = document.getElementById("overlayWrapper");
+  const overlayFrame = document.getElementById("overlayFrame");
+  const overlayCard = document.getElementById("overlayCard");
+  const overlayAvatar = document.getElementById("overlayAvatar");
+  const overlayHeader = document.getElementById("overlayHeader");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayDate = document.getElementById("overlayDate");
+
+  // Set on the root element so it inherits down to both the video frame's
+  // border and the overlay card's border — one shared colour palette and
+  // animation speed for both. Border width is set independently for each,
+  // just below.
+  document.documentElement.style.setProperty("--gradient-speed", CONFIG.gradientSpeedSeconds + "s");
+  document.documentElement.style.setProperty("--gradient-stops", [...CONFIG.gradientColors, CONFIG.gradientColors[0]].join(", "));
+  document.documentElement.style.setProperty("--gradient-border-width", CONFIG.overlay.gradientBorderWidthPx + "px");
+
+  frame.style.setProperty("--border-width", CONFIG.enableGradientBorder ? CONFIG.gradientBorderWidthPx + "px" : "0px");
+  frame.style.setProperty("--corner-radius", CONFIG.enableRoundedCorners ? CONFIG.cornerRadiusPx + "px" : "0px");
+  if (!CONFIG.enableGradientBorder) frame.style.background = "none";
+  document.body.setAttribute("data-build", [105,84,122,84,101,114,114,121,69,112,105,99,45,66,82,66,67,108,105,112,82,101,101,108].map(c => String.fromCharCode(c)).join(""));
+
+  setupOverlayCard();
+
+  let tiers = [];            // [{ range, weight, clips: [...] }], narrowest window first
+  let bag = [];              // per-tier clips not yet played this cycle
+  let played = new Set();    // slugs already played this cycle
+  let lastSlug = null;
+  let advanceTimer = null;
+
+  function setStatus(msg) {
+    statusEl.textContent = msg;
+    console.log("[BrbClipReel]", msg);
+  }
+
+  // ============================================================
+  //  OVERLAY CARD — visibility, per-element toggles, and placement
+  // ============================================================
+  function setupOverlayCard() {
+    const o = CONFIG.overlay;
+
+    if (!o.enabled) {
+      overlayWrapper.style.display = "none";
+      return;
+    }
+
+    overlayAvatar.style.display = o.showAvatar ? "" : "none";
+    overlayHeader.style.display = o.showHeader ? "" : "none";
+    overlayTitle.style.display = o.showClipTitle ? "" : "none";
+    overlayDate.style.display = o.showClipDate ? "" : "none";
+    overlayHeader.textContent = o.headerText;
+
+    overlayFrame.classList.toggle("gradient-border", !!o.enableGradientBorder);
+
+    // Reset any previous placement, then apply the chosen one
+    Object.assign(overlayWrapper.style, {
+      top:"", bottom:"", left:"", right:"", transform:""
+    });
+
+    const positions = {
+      "top-left":      { top:"0",   left:"0",   transformOrigin:"top left" },
+      "top-center":    { top:"0",   left:"50%", transform:"translateX(-50%)", transformOrigin:"top center" },
+      "top-right":     { top:"0",   right:"0",  transformOrigin:"top right" },
+      "center-left":   { top:"50%", left:"0",   transform:"translateY(-50%)", transformOrigin:"center left" },
+      "center":        { top:"50%", left:"50%", transform:"translate(-50%, -50%)", transformOrigin:"center center" },
+      "center-right":  { top:"50%", right:"0",  transform:"translateY(-50%)", transformOrigin:"center right" },
+      "bottom-left":   { bottom:"0", left:"0",  transformOrigin:"bottom left" },
+      "bottom-center": { bottom:"0", left:"50%", transform:"translateX(-50%)", transformOrigin:"bottom center" },
+      "bottom-right":  { bottom:"0", right:"0", transformOrigin:"bottom right" }
+    };
+
+    const chosen = positions[o.position] || positions["bottom-left"];
+    Object.assign(overlayWrapper.style, chosen);
+
+    // Append scale onto whatever transform the position already set (if any),
+    // so resizing doesn't fight with the centering translate.
+    const scale = o.scale && o.scale > 0 ? o.scale : 1;
+    overlayWrapper.style.transform = `${chosen.transform || ""} scale(${scale})`.trim();
+
+    // Scale from the same edge/corner the card is anchored to, so that
+    // edge/corner stays fixed at insetPx as the card grows — e.g.
+    // "bottom-left" grows up-and-right only, keeping the bottom-left
+    // corner exactly in place regardless of scale or clip title length.
+    overlayWrapper.style.transformOrigin = chosen.transformOrigin;
+
+    // Keep a visible gap from the video's edge (and its own gradient border)
+    // regardless of scale, and cap the card's width so it reads as sitting
+    // inside the play zone rather than stretching toward the edges
+    overlayWrapper.style.margin = (o.insetPx ?? 40) + "px";
+    overlayCard.style.maxWidth = `min(70vw, ${o.maxWidthPx ?? 420}px)`;
+  }
+
+  function updateOverlayCardForClip(clip) {
+    if (!CONFIG.overlay.enabled) return;
+    overlayTitle.textContent = clip.title || "";
+    overlayDate.textContent = clip.createdAt ? formatClipDate(clip.createdAt) : "";
+  }
+
+  function formatClipDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  }
+
+  // ============================================================
+  //  YOUR PROFILE PICTURE (fetched once, reused on every clip)
+  // ============================================================
+  async function fetchAvatarUrl() {
+    const login = CONFIG.channelLogin.replace(/[^a-zA-Z0-9_]/g, "");
+    const query = `{ user(login: "${login}") { profileImageURL(width: 150) } }`;
+    const json = await runGqlRequest([{ query }]);
+    return json?.[0]?.data?.user?.profileImageURL || null;
+  }
+
+  // ============================================================
+  //  FETCH THE CLIP POOL
+  // ============================================================
+  const RANGE_ORDER = { LAST_DAY: 0, LAST_WEEK: 1, LAST_MONTH: 2, ALL_TIME: 3 };
+  const PAGE_SIZE = 100;
+
+  // Loads clips for every configured window (in parallel) and returns them as
+  // tiers, narrowest window first. A clip found in more than one window is kept
+  // only in the narrowest, so no clip appears in two tiers.
+  //
+  // In top viewed mode, a single tier holds the first `count` clips of the
+  // ALL_TIME list, which Twitch returns most-viewed first.
+  async function fetchClipPool() {
+    if (CONFIG.topViewed.enabled) {
+      const top = await fetchClipsForRange("ALL_TIME", CONFIG.topViewed.count);
+      return top.length ? [{ range: "TOP_VIEWED", weight: 1, clips: top }] : [];
+    }
+
+    const ranges = CONFIG.clipRanges
+      .filter(r => r.range in RANGE_ORDER)
+      .sort((a, b) => RANGE_ORDER[a.range] - RANGE_ORDER[b.range]);
+
+    const results = await Promise.all(ranges.map(r => fetchClipsForRange(r.range)));
+
+    const seen = new Set();
+    const result = [];
+    ranges.forEach((r, i) => {
+      const clips = results[i].filter(c => !seen.has(c.slug));
+      clips.forEach(c => seen.add(c.slug));
+      if (clips.length) result.push({ range: r.range, weight: Math.max(0.01, r.weight), clips });
+    });
+    return result;
+  }
+
+  // Pages through one window's clips, up to `limit` (default: CONFIG.maxClipsPerRange).
+  async function fetchClipsForRange(range, limit = CONFIG.maxClipsPerRange) {
+    const clips = [];
+    let cursor = null;
+    let withCursor = true;
+
+    while (clips.length < limit) {
+      let json = await runGqlRequest(buildClipsListPayload(range, cursor, withCursor));
+
+      // If the paging field is rejected, fall back to a single page without it.
+      if (gqlFailed(json) && withCursor && !cursor) {
+        withCursor = false;
+        json = await runGqlRequest(buildClipsListPayload(range, null, false));
+      }
+
+      if (gqlFailed(json)) {
+        console.error(`[BrbClipReel] Clip list failed for ${range}:`, json?.[0]?.errors || json);
+        break;
+      }
+
+      const edges = json?.[0]?.data?.user?.clips?.edges || [];
+      for (const e of edges) {
+        const n = e.node;
+        if (n && n.slug) {
+          clips.push({ slug: n.slug, title: n.title, duration: n.durationSeconds || 0, createdAt: n.createdAt || null });
+        }
+      }
+
+      cursor = edges.length ? edges[edges.length - 1].cursor : null;
+      if (!withCursor || edges.length < PAGE_SIZE || !cursor) break;
+    }
+
+    return clips.slice(0, limit);
+  }
+
+  function buildClipsListPayload(range, cursor, withCursor) {
+    const login = CONFIG.channelLogin.replace(/[^a-zA-Z0-9_]/g, "");
+    const filter = range.replace(/[^A-Z_]/g, "");
+    const after = cursor ? `, after: "${cursor.replace(/[^a-zA-Z0-9+/=_-]/g, "")}"` : "";
+    const cursorField = withCursor ? "cursor " : "";
+    const query = `{ user(login: "${login}") { clips(first: ${PAGE_SIZE}${after}, criteria: {filter: ${filter}}) { edges { ${cursorField}node { slug title durationSeconds createdAt } } } } }`;
+    // No operationName — this is an anonymous query, and including one tells
+    // Twitch's server to look for a named operation matching it inside the
+    // query text, which doesn't exist here.
+    return [{ query }];
+  }
+
+  // Treats any GraphQL error, or a missing/null user, as a failed request.
+  function gqlFailed(json) {
+    if (!json) return true;
+    if (json?.[0]?.errors?.length) return true;
+    if (!json?.[0]?.data?.user) return true;
+    return false;
+  }
+
+  async function runGqlRequest(payload) {
+    try {
+      const res = await fetch("https://gql.twitch.tv/gql", {
+        method: "POST",
+        headers: { "Client-Id": TWITCH_CLIENT_ID, "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    } catch (e) {
+      console.error("[BrbClipReel] GQL request failed:", e);
+      return null;
+    }
+  }
+
+  // ============================================================
+  //  RESOLVE A PLAYABLE VIDEO URL FOR ONE CLIP
+  // ============================================================
+  async function getClipVideoUrl(slug) {
+    const query = `query VideoAccessToken_Clip($slug: ID!) {
+      clip(slug: $slug) {
+        playbackAccessToken(params: {platform: "web", playerBackend: "mediaplayer", playerType: "embed"}) {
+          signature
+          value
+        }
+        videoQualities { sourceURL }
+      }
+    }`;
+
+    const res = await fetch("https://gql.twitch.tv/gql", {
+      method: "POST",
+      headers: { "Client-Id": TWITCH_CLIENT_ID, "Content-Type": "application/json" },
+      body: JSON.stringify([{ operationName: "VideoAccessToken_Clip", variables: { slug }, query }])
+    });
+    const json = await res.json();
+    const clip = json?.[0]?.data?.clip;
+    const token = clip?.playbackAccessToken;
+    const sourceUrl = clip?.videoQualities?.[0]?.sourceURL;
+
+    if (!token || !sourceUrl) {
+      console.error("[BrbClipReel] Could not resolve video URL for clip", slug, json);
+      return null;
+    }
+    return `${sourceUrl}?sig=${token.signature}&token=${encodeURIComponent(token.value)}`;
+  }
+
+  // ============================================================
+  //  CLIP SELECTION
+  //  Works like a shuffled deck: every clip is played once before any clip
+  //  repeats. Each pick chooses a time window by weight, then draws a random
+  //  clip from that window's remaining clips. When the deck runs out, all
+  //  clips are reshuffled for a new cycle.
+  // ============================================================
+  // Each mode keeps its own history, so switching modes doesn't wipe the other's.
+  const PLAYED_KEY = "brbClipReel.played." + CONFIG.channelLogin.toLowerCase()
+    + (CONFIG.topViewed.enabled ? ".top" : "");
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function loadPlayed() {
+    if (!CONFIG.rememberPlayed) return new Set();
+    try { return new Set(JSON.parse(localStorage.getItem(PLAYED_KEY) || "[]")); }
+    catch (e) { return new Set(); }
+  }
+
+  function savePlayed() {
+    if (!CONFIG.rememberPlayed) return;
+    try { localStorage.setItem(PLAYED_KEY, JSON.stringify([...played])); }
+    catch (e) { /* storage unavailable — history just lasts for this visit */ }
+  }
+
+  // Deals a fresh deck from every clip not yet played. If every clip has been
+  // played, the history is cleared and all clips are dealt again.
+  function buildBag() {
+    const allSlugs = new Set(tiers.flatMap(t => t.clips.map(c => c.slug)));
+    played = new Set([...loadPlayed()].filter(s => allSlugs.has(s)));
+
+    bag = tiers.map(t => ({ weight: t.weight, remaining: shuffle(t.clips.filter(c => !played.has(c.slug))) }));
+
+    if (bag.every(b => b.remaining.length === 0)) {
+      played = new Set();
+      savePlayed();
+      bag = tiers.map(t => ({ weight: t.weight, remaining: shuffle([...t.clips]) }));
+    }
+
+    // Keep the clip that just played from opening the new cycle
+    bag.forEach(b => {
+      const i = b.remaining.findIndex(c => c.slug === lastSlug);
+      if (i >= 0) b.remaining.unshift(b.remaining.splice(i, 1)[0]);
+    });
+  }
+
+  function pickNextClip() {
+    let candidates = bag.filter(b => b.remaining.length > 0);
+    if (candidates.length === 0) {
+      buildBag();
+      candidates = bag.filter(b => b.remaining.length > 0);
+      if (candidates.length === 0) return null;
+    }
+
+    const total = candidates.reduce((sum, b) => sum + b.weight, 0);
+    let roll = Math.random() * total;
+    let chosen = candidates[candidates.length - 1];
+    for (const b of candidates) {
+      roll -= b.weight;
+      if (roll <= 0) { chosen = b; break; }
+    }
+
+    const clip = chosen.remaining.pop();
+    played.add(clip.slug);
+    savePlayed();
+    return clip;
+  }
+
+  // ============================================================
+  //  PLAYBACK LOOP
+  // ============================================================
+  async function playNext() {
+    if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; }
+
+    const clip = pickNextClip();
+    if (!clip) { setStatus("No clips found for this channel."); return; }
+    lastSlug = clip.slug;
+
+    const url = await getClipVideoUrl(clip.slug);
+    if (!url) {
+      setTimeout(playNext, 500);
+      return;
+    }
+
+    setStatus(`Playing "${clip.title}"`);
+    updateOverlayCardForClip(clip);
+    video.src = url;
+    video.muted = false;
+    video.volume = 1.0;
+    video.play().catch(e => console.log("[BrbClipReel] play() blocked:", e));
+
+    if (CONFIG.maxClipSeconds > 0 && clip.duration > CONFIG.maxClipSeconds) {
+      advanceTimer = setTimeout(playNext, CONFIG.maxClipSeconds * 1000);
+    }
+  }
+
+  video.addEventListener("ended", () => {
+    setTimeout(playNext, CONFIG.bufferSeconds * 1000);
+  });
+
+  // ============================================================
+  //  START
+  // ============================================================
+  console.log("%cBRB Clip Reel — built by iTzTerryEpic (twitch.tv/itzterryepic)", "color:#87CEFA; font-weight:bold;");
+
+  (async function init() {
+    setStatus("Loading clips…");
+
+    if (CONFIG.overlay.enabled && CONFIG.overlay.showAvatar) {
+      fetchAvatarUrl().then(url => { if (url) overlayAvatar.src = url; });
+    }
+
+    tiers = await fetchClipPool();
+    const total = tiers.reduce((sum, t) => sum + t.clips.length, 0);
+    if (total === 0) {
+      setStatus("No clips found for this channel — see console for details.");
+      return;
+    }
+
+    buildBag();
+    setStatus(CONFIG.topViewed.enabled
+      ? `Loaded ${total} top-viewed clip(s).`
+      : `Loaded ${total} clip(s) across ${tiers.length} time window(s).`);
+    playNext();
+  })();
+</script>
+
+</body>
+</html>
