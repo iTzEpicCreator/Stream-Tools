@@ -20,8 +20,8 @@ Viewers type `!badges` to see their counts, the current Prestige holder and the 
 4. Add a `!badges` command, permitted for everyone, as a **Command Triggered** trigger ([how](../README.md#add-a-command)).
 5. Test: redeem each reward once, then type `!badges`.
 
-## Settings
-At the top of the file, under `CONFIG`:
+## Make it your own
+At the top of the file, under `CONFIG` ([how to edit](../README.md#make-it-your-own)):
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -29,6 +29,8 @@ At the top of the file, under `CONFIG`:
 | `SendAsBot` | `true` | Post as the bot account. `false` = as you. |
 | `PrestigeAsAnnouncement` | `true` | Prestige messages as a Twitch announcement. Falls back to a normal message if the bot isn't a mod. |
 | `AnnouncementColour` | `purple` | `blue`, `green`, `orange`, `purple` or `primary` |
+
+The chat messages themselves are in `HandleBadge` and `HandlePrestige` further down. Change the wording inside the quotes, but leave anything in `{ }` (like `{user}` or `{total}`) as it is, since those are filled in. Keep messages under 500 characters (Twitch's limit).
 
 ## Counts and resets
 Everything is saved in persisted Streamer.bot variables, so counts survive restarts:

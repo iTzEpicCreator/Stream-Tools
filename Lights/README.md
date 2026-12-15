@@ -2,6 +2,8 @@
 
 Channel point redeems that control Govee lights on your network.
 
+> **Govee only.** These scripts talk to Govee lights directly, using Govee's own LAN protocol and cloud API. They don't work with other brands (Philips Hue, Nanoleaf, LIFX, Elgato and so on). The same ideas could work with other smart lights, but each brand controls its lights differently, so it would take a lot of rewriting. This code doesn't support that.
+
 | Script | What viewers get |
 | --- | --- |
 | `ChangeLightColour.cs` | They type a colour and your lights change to it, then go back to what they were. |
@@ -103,6 +105,12 @@ Uses your mic level directly from Windows, so it needs no API key, only LAN Cont
 | `RestoreR/G/B`, `RestoreBrightness` | warm white, 80 | Used if a light doesn't report its colour before starting |
 
 It ignores a second trigger while it's already running.
+
+## Make it your own
+Each script's settings are at the top of its file ([how to edit](../README.md#make-it-your-own)). The tables above list them. A few more things you can change:
+- **Colour words (Change Light Colour):** add your own to `BaseColors` or `NamedShades`, e.g. `{ "epic purple", (145, 70, 255) },`. The three numbers are red, green and blue, each 0 to 255. Names in `BaseColors` also work with `light` / `dark` in front.
+- **Chat messages:** the thank-you messages are near the bottom of `Execute()` in Change Light Colour and Rave Time (search for `announcement`). Change the wording inside the quotes; leave anything in `{ }` (like `{userName}`) as it is.
+- **Demon Voice colour:** `R`, `G`, `B` at the top (0 to 255 each).
 
 ## Troubleshooting
 - **Nothing happens:** check LAN Control is on and the IPs are right (the IP may have changed; reserve it in your router). The Streamer.bot log shows the reason.

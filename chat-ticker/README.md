@@ -25,8 +25,8 @@ TikTok LIVE Studio only accepts web links, not files, so `chat-ticker.bat` serve
 ### Test
 Add `?test=1` to the address to see sample messages scroll without live chat. For the first 20 seconds the page also shows a status box if it can't reach Streamer.bot or TikFinity.
 
-## Settings
-Change them in the `SETTINGS` block at the top of the `<script>` section, or add them to the address (`?speed=160&size=36`).
+## Make it your own
+Colours, size, speed and filters are in the `SETTINGS` block at the top of the `<script>` section ([how to edit](../README.md#make-it-your-own)). Most can also go in the address instead (`?speed=160&size=36`), with no editing.
 
 | Setting | Address option | Default | What it does |
 | --- | --- | --- | --- |

@@ -47,5 +47,21 @@ Every `.cs` file here is one action.
 2. Tick **User Input Required** if the guide says the reward needs text.
 3. Open your action, right-click **Triggers**, **Twitch > Channel Reward > Reward Redemption**, and pick the reward.
 
+### Make it your own
+Every tool has its settings grouped together, so you can change colours, sizes, messages and timings without touching the rest of the code. Each guide's **Make it your own** section lists them.
+
+**In a `.cs` action (Streamer.bot):**
+1. Open the action and double-click the **Execute C# Code** sub-action.
+2. Change only the values: the text inside `"quotes"`, numbers, and `true` / `false`. Keep the quotes, commas and `;` as they are.
+3. Click **Compile**. If the log shows an error, a quote or `;` was probably removed; undo and try again.
+4. Keep a copy of your edited file. Pasting in a newer version from here replaces your changes, so note what you changed first.
+
+**In an `.html` page (OBS browser source):**
+1. Open the file in a text editor (Notepad, or VS Code), change the values in its settings block and save.
+2. In OBS, open the browser source's properties and click **Refresh cache of current page**.
+3. Many pages also take settings in the address (e.g. `?size=40`), which needs no editing at all.
+
+Colours are hex codes like `#9146FF`. Search "colour picker" in your browser to find the code for any colour.
+
 ### Chat length
 YouTube live chat cuts messages at 200 characters. The scripts keep their own replies short; keep any message text you change under 200 characters too.

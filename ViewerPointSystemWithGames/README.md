@@ -155,7 +155,7 @@ Amounts accept numbers, `all`, `half` and `2k` style.
 
 ## Settings
 
-Everything adjustable is in the CONFIG blocks at the top of the code: currency name, earn rate, sub multiplier, game odds and cooldowns, ring and fight settings, legend list, welcome messages (`PromoLines`), `HelpUrl`, giveaway rules (`GiveawayAutoDraw`, `GiveawayReminderSec`, `SubBonusEntries`, `VipBonusEntries`, `ActiveWindowDays`), cross-platform duplicate filtering (`IgnoreCrossPlatformDuplicates`, `DuplicateWindowSec`), command names and all the chat lines. Compile again after any change.
+Everything adjustable is in the CONFIG blocks at the top of the code: currency name, earn rate, sub multiplier, game odds and cooldowns, ring and fight settings, legend list, welcome messages (`PromoLines`), `HelpUrl`, giveaway rules (`GiveawayAutoDraw`, `GiveawayReminderSec`, `SubBonusEntries`, `VipBonusEntries`, `ActiveWindowDays`), cross-platform duplicate filtering (`IgnoreCrossPlatformDuplicates`, `DuplicateWindowSec`), command names and all the chat lines. Compile again after any change ([how to edit](../README.md#make-it-your-own)).
 
 ## Notes
 

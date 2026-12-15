@@ -18,15 +18,41 @@ source stays visible. No bot, no server, no automation tool required.
 4. Also tick **"Control audio via OBS"**, and confirm it isn't muted in
    your Audio Mixer.
 
-## Configuration
+## Make it your own
 
-Open the file in a text editor and edit the `CONFIG` object near the top
-of the `<script>` section. Every setting has a comment explaining what it
-does — channel, which time windows clips are drawn from (and how often
-each is picked), the optional top viewed mode, play-history memory,
-gradient border colours/width/speed,
-rounded corners, and the overlay card (avatar/header/title/date, per-item
-toggles, scale, and placement into any of 9 positions).
+Open `BrbClipReel.html` in a text editor and edit the `CONFIG` object near the top of the `<script>` section ([how to edit](../README.md#make-it-your-own)). Every setting also has a comment in the file.
+
+**Clips**
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `channelLogin` | your channel | Your Twitch login. The only line you must change. |
+| `clipRanges` | last week, last month, all time, weight 1 each | Time windows clips come from, and how often each is picked (see below). Add `LAST_DAY`, or remove a window to leave it out. |
+| `maxClipsPerRange` | `300` | Most clips loaded from each window |
+| `topViewed.enabled`, `topViewed.count` | `false`, `30` | Play only your most-viewed clips instead |
+| `rememberPlayed` | `true` | Carry on the cycle between visits instead of restarting |
+| `maxClipSeconds`, `bufferSeconds` | `0`, `1` | Longest a clip may play (0 = whole clip); gap between clips |
+
+**Video look**
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `gradientColors` | white, light blue, grey, light blue | Colours of the animated border (as many as you like) |
+| `enableGradientBorder`, `gradientBorderWidthPx` | `true`, `10` | Border around the video, and its thickness |
+| `gradientSpeedSeconds` | `6` | Border speed. Lower = faster. |
+| `enableRoundedCorners`, `cornerRadiusPx` | `true`, `24` | Rounded corners on the video |
+
+**Overlay card** (inside `overlay`)
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `true` | The whole card on or off |
+| `showAvatar`, `showHeader`, `showClipTitle`, `showClipDate` | all `true` | Each part of the card |
+| `headerText` | `BE RIGHT BACK` | The header line |
+| `scale` | `1` | Card size. `1.25` = 25% bigger. |
+| `position` | `bottom-left` | `top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center` or `bottom-right` |
+| `insetPx`, `maxWidthPx` | `40`, `420` | Gap from the video's edge; widest the card can grow |
+| `enableGradientBorder`, `gradientBorderWidthPx` | `true`, `4` | The card's own border (same colours as the video's) |
 
 ## How clips are chosen
 
@@ -77,8 +103,8 @@ The older way to do the same thing, run by Streamer.bot instead of the page itse
 4. Right-click **Triggers**, **OBS > Scene Changed**, so it runs when you switch scenes. The script only plays when the new scene is `brbSceneName`.
 5. Switch to your BRB scene: clips play back to back until you switch away.
 
-### Settings
-All in `LoadConfig()`:
+### Make it your own
+All in `LoadConfig()` ([how to edit](../README.md#make-it-your-own)):
 
 | Setting | Default | What it does |
 | --- | --- | --- |

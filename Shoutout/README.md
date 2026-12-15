@@ -38,8 +38,8 @@ Rather keep the sources directly in one scene? Set `groupName = ""` and `obsScen
 ### 4. Test
 Type `!so <a channel with clips>` in Twitch chat. The clip and card should appear, the message should post, and both should hide when the clip ends.
 
-## Settings
-Everything is in `LoadConfig()`, near the top of the file, in numbered sections.
+## Make it your own
+Everything is in `LoadConfig()`, near the top of the file, in numbered sections: the clip, the card's colours and sizes, the border and the chat message ([how to edit](../README.md#make-it-your-own)).
 
 | Section | Setting | What it does |
 | --- | --- | --- |

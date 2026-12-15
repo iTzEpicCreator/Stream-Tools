@@ -17,8 +17,8 @@ When you go live, posts a message in that platform's chat with your title and ga
 3. Set `DisplayName` to your channel name.
 4. Test: go live (or use a test stream) and watch each chat.
 
-## Settings
-At the top of the file, under `CONFIG`:
+## Make it your own
+At the top of the file, under `CONFIG` ([how to edit](../README.md#make-it-your-own)):
 
 | Setting | Default | What it does |
 | --- | --- | --- |

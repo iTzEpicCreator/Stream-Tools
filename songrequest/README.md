@@ -36,7 +36,7 @@ The page does nothing if you load it as an OBS browser source. That's on purpose
 2. In your fork: **Settings > Pages**. Under **Build and deployment**, set **Source** to **Deploy from a branch**, branch `main`, folder `/ (root)`, and **Save**.
 3. After a minute or two your page is at `https://<your-github-name>.github.io/Stream-Tools/songrequest/songrequest.html`.
 
-Any other web host works too; upload `songrequest.html` and use its address. To change the page's settings (volume, colours, action name), edit `songrequest.html` in your copy.
+Any other web host works too; upload `songrequest.html` and use its address. To change colours, sizes or other settings, see [Make it your own](#make-it-your-own).
 
 ### 3. Open it in your browser
 1. Open your page's address with `?bg=00ff00` on the end. Keep the tab open while you're live.
@@ -85,16 +85,63 @@ Some people use ad-blocking browser extensions instead. Blocking adverts isn't i
 | `QueueListMax`, `TitleMaxLength` | `4`, `28` | Keeps `!queue` replies under YouTube's 200 characters |
 | Command names | `!sr`, `!skip`, ... | Rename any command here, and in the Commands tab to match |
 
-**`songrequest.html`** (`CONFIG` at the start of the `<script>` section; edit it in your hosted copy):
+Change these in Streamer.bot ([how to edit](../README.md#make-it-your-own)).
+
+## Make it your own
+The player page is yours to restyle: colours, sizes, position and font are all at the top of `songrequest.html`.
+
+### How to edit it
+1. In your fork on GitHub, open `songrequest/songrequest.html` and click the pencil (**Edit this file**).
+2. Make your changes, then **Commit changes**.
+3. GitHub Pages updates in a minute or two. Refresh the player tab in your browser to load the new version.
+
+Test changes with `?video=1&debug=1` on the address before going live. If something breaks, the file's **History** on GitHub lets you go back to an earlier version.
+
+### Colours
+In the `:root` block at the top of the `<style>` section. Use any hex colour, e.g. your BRB or shoutout colours.
+
+| Setting | Default | What it colours |
+| --- | --- | --- |
+| `--g1`, `--g2`, `--g3` | `#7B2FF7`, `#F107A3`, `#00D4FF` | The moving gradient: the card's border and the progress bar |
+| `--panel` | `#15102B` | Inside of the card |
+| `--text` | `#FFFFFF` | Song title |
+| `--muted` | `#C9C1E8` | The line under the title (requested by, songs up next, paused) |
+| `--track` | `#2C2450` | Empty part of the progress bar |
+
+### Sizes and position
+| Setting | Where | Default | What it does |
+| --- | --- | --- | --- |
+| `--border` | `:root` | `4px` | Gradient border thickness |
+| `--radius` | `:root` | `14px` | How rounded the card's corners are |
+| `width` | `#card` | `480px` | Card width. Long titles are cut off with … |
+| `left`, `bottom` | `#card` | `24px`, `24px` | Where the card sits. Use `right` / `top` instead to move it to another corner. |
+| `font-size` | `#title`, `#meta` | `22px`, `16px` | Title and "requested by" text size |
+| `width`, `height` | `#thumb` | `96px`, `54px` | Song thumbnail size |
+| `height` | `#bar` | `5px` | Progress bar thickness |
+| `animation: flow 6s` | `#card`, `#fill` | `6s` | Gradient speed. Lower = faster. |
+
+### Font
+The card uses Rajdhani from Google Fonts. To change it, replace `Rajdhani` in the Google Fonts `<link>` near the top and in `font-family` on `html, body`.
+
+### Behaviour
+In `CONFIG`, at the start of the `<script>` section:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `wsUrl` | `ws://127.0.0.1:8090/` | Streamer.bot WebSocket server |
 | `volume` | `40` | 0 to 100 |
-| `actionName` | `Song Request` | Must match the action's name |
-| Colours | top of the file (`--g1`, `--g2`, `--g3`, `--panel`, ...) | Card and gradient border colours |
+| `maxDurationSec` | `600` | Backup length limit; the real limit is `MaxDurationSec` in `SongRequest.cs` |
+| `wsUrl` | `ws://127.0.0.1:8090/` | Streamer.bot WebSocket server. Change it if you use another port. |
+| `actionName` | `Song Request` | Must match your Streamer.bot action's name |
+| `showVideo` | `false` | `true` shows the YouTube video instead of hiding it |
 
-Address options: `?debug=1` shows connection and error messages, `?video=1` shows the YouTube player, `?bg=00ff00` sets a solid background for chroma key. Combine with `&`.
+### Address options
+No editing needed: add these to the page address, combined with `&`.
+
+| Option | What it does |
+| --- | --- |
+| `?bg=00ff00` | Solid background colour for chroma key (hex, no `#`) |
+| `?debug=1` | Shows connection and error messages. Leave off on stream. |
+| `?video=1` | Shows the YouTube player, for testing |
 
 ## Troubleshooting
 - **Nothing plays:** open the page with `?debug=1`. "Not connected" means the WebSocket server is off or on another port. Error 153 means the page was opened as a file; use your hosted address (step 2).
