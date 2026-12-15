@@ -1,0 +1,91 @@
+# Song Request
+
+Viewers request YouTube songs from chat or with channel points. Songs play one after another, a now-playing card shows the song and who asked for it, and mods control playback from chat.
+
+**Platforms:** Twitch, YouTube and Kick. On Twitch, `!sr` is for subs, VIPs and mods; everyone else uses the channel points reward. On YouTube and Kick (no channel points), everyone can use `!sr`.
+
+## How it fits together
+- `SongRequest.cs` (Streamer.bot action) checks each request: a real YouTube link, not too long. It then sends the song to the player page.
+- `songrequest.html` (player page) runs in **Firefox**, plays the audio and shows the card. It tells Streamer.bot what's queued, so `!queue` and `!remove` can answer.
+- OBS captures the card (Window Capture) and the sound (Application Audio Capture) from Firefox.
+
+The page does nothing if you load it as an OBS browser source. That's on purpose, so a song never plays twice. YouTube's player is more reliable in a real browser.
+
+## What you need
+- Streamer.bot with your platforms connected and the WebSocket server on, port `8090` ([Before you start](../README.md#before-you-start)).
+- Firefox.
+- Python, to serve the page locally ([python.org](https://www.python.org/downloads/), tick **Add python.exe to PATH**). YouTube refuses to play inside a page opened straight from a file (error 153), so the page has to come from a local web address.
+
+## Install
+
+### 1. Streamer.bot: the action
+1. Add an action called exactly `Song Request` and paste in `SongRequest.cs` ([how](../README.md#add-a-c-action)). The player page sends queue updates to an action with this name.
+2. Add the commands as **Command Triggered** triggers on this action ([how](../README.md#add-a-command)):
+
+| Command(s) | Permitted | Notes |
+| --- | --- | --- |
+| `!sr` | Everyone | The script itself limits Twitch to subs, VIPs and mods |
+| `!queue`, `!remove`, `!src` | Everyone | One command with three lines is fine |
+| `!skip`, `!next`, `!previous`, `!restart`, `!pause`, `!resume`, `!clearsongs` | Moderators | The script double-checks they're a mod |
+
+3. Twitch channel points (optional): create a reward called `Song Request` in Streamer.bot with **User Input Required** ticked, and add it as a **Reward Redemption** trigger ([how](../README.md#add-a-channel-point-reward-twitch)). Refused requests (bad link, too long) are refunded automatically.
+
+### 2. Serve the player page
+1. Open a terminal in this `songrequest` folder (in File Explorer, click the address bar, type `cmd`, press Enter).
+2. Run `python -m http.server 8788 --bind 127.0.0.1`. Leave the window open while you're live.
+3. In Firefox, open `http://127.0.0.1:8788/songrequest.html`.
+4. Let it play sound: click the icon left of the address, **Autoplay**, **Allow Audio and Video**.
+5. Check the connection once with `http://127.0.0.1:8788/songrequest.html?debug=1`: it should say **Connected to Streamer.bot**.
+
+### 3. OBS: capture it
+1. Add a **Window Capture** of the Firefox window for the card. To key out the background, open the page with `?bg=00ff00` and add a **Chroma Key** filter.
+2. Add an **Application Audio Capture** of Firefox for the sound.
+
+### 4. Test
+Type `!sr https://www.youtube.com/watch?v=...` in chat. The song should start and the card should appear. `!queue` should list it.
+
+## Commands
+
+| Command | Who | What it does |
+| --- | --- | --- |
+| `!sr <YouTube link>` | See Platforms above | Requests a song (watch, youtu.be, shorts and music.youtube.com links all work) |
+| `!queue` | Everyone | What's playing and up next |
+| `!remove <number>` | Everyone | Removes your own request (number from `!queue`). Mods can remove any. |
+| `!src` | Everyone | Explains how song requests work, worded for the platform it was asked on |
+| `!skip` / `!next` | Mods | Next song |
+| `!previous` | Mods | Plays the last song again |
+| `!restart` | Mods | Current song from the start |
+| `!pause` / `!resume` | Mods | Pause and carry on |
+| `!clearsongs` | Mods | Empties the queue |
+
+## Settings
+
+**`SongRequest.cs`** (top of the file):
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `RestrictSrToModsVips` | `true` | Twitch `!sr` only for subs, VIPs and mods. `false` = everyone. |
+| `OpenPlatforms` | `youtube`, `kick` | Platforms where everyone can use `!sr` |
+| `RewardName` | `Song Request` | Reward name used in chat replies |
+| `MaxDurationSec` | `300` | Longest song allowed, in seconds. 0 = no limit. |
+| `BroadcasterBypassesLimit` | `true` | Your own requests skip the length limit |
+| `QueueListMax`, `TitleMaxLength` | `4`, `28` | Keeps `!queue` replies under YouTube's 200 characters |
+| Command names | `!sr`, `!skip`, ... | Rename any command here, and in the Commands tab to match |
+
+**`songrequest.html`** (`CONFIG` at the start of the `<script>` section):
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `wsUrl` | `ws://127.0.0.1:8090/` | Streamer.bot WebSocket server |
+| `volume` | `40` | 0 to 100 |
+| `actionName` | `Song Request` | Must match the action's name |
+| Colours | top of the file (`--g1`, `--g2`, `--g3`, `--panel`, ...) | Card and gradient border colours |
+
+Address options: `?debug=1` shows connection and error messages, `?video=1` shows the YouTube player, `?bg=00ff00` sets a solid background for chroma key. Combine with `&`.
+
+## Troubleshooting
+- **Nothing plays:** open the page with `?debug=1`. "Not connected" means the WebSocket server is off or on another port. Error 153 means the page was opened as a file; use the `http://127.0.0.1:8788/...` address.
+- **"Embedding blocked" (error 101/150):** the uploader doesn't allow the song to play outside YouTube. It's skipped automatically; try another upload.
+- **`!queue` says empty while a song plays:** the action isn't called exactly `Song Request`, or the page isn't connected.
+- **Refunds don't happen:** the reward was made on Twitch's site. Recreate it in Streamer.bot.
+- **The queue survives a page refresh** (saved in Firefox). Use `!clearsongs` to start fresh.

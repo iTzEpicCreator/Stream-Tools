@@ -1,15 +1,51 @@
 # Stream-Tools
 
-Streamer.bot actions and OBS / TikTok LIVE Studio overlays used on stream.
+Streamer.bot actions and OBS / TikTok LIVE Studio overlays used on stream. Each folder has its own setup guide.
 
-| Folder | What it is |
-| --- | --- |
-| [ViewerPointSystemWithGames](ViewerPointSystemWithGames) | **Epic Aura**: cross-platform points system with giveaways, predictions, goals and chat games (`EpicAura.cs`). Setup in its README. The viewer and mod pages are hosted in the [epic-aura](https://github.com/iTzEpicCreator/epic-aura) repo. |
-| [songrequest](songrequest) | YouTube song requests: `SongRequest.cs` (Streamer.bot action: `!sr`, `!queue`, `!remove`, `!src`, and mod-only `!skip`, `!next`, `!previous`, `!restart`, `!pause`, `!resume`, `!clearsongs`) and `songrequest.html` (OBS browser source player). |
-| [Shoutout](Shoutout) | `ClipShoutout.cs`: `!so` / raid shoutout that plays a random clip of the channel in OBS, with an overlay card. All settings are in `LoadConfig()`. |
-| [chat-ticker](chat-ticker) | `chat-ticker.html` vertical chat overlay. `chat-ticker.bat` serves it at `http://127.0.0.1:8787/chat-ticker.html` for TikTok LIVE Studio (needs Python). |
-| [Chat](Chat) | `chat-dock.html` chat dock. |
-| [BRB](BRB) | `BrbClipReel.html`: OBS browser source for the BRB scene that plays your Twitch clips in shuffled order, with an overlay card. Needs no bot; setup in its README. `BrbClipPlayer.cs` is the older Streamer.bot version, started by an OBS scene-change trigger. |
-| [Lights](Lights) | Govee light redeems. All use LAN Control (turn it on for each light in the Govee app); put your lights' IPs and device IDs where the placeholders are. `ChangeLightColour.cs` and `RaveTime.cs` also read your Govee API key from a Streamer.bot global variable called `goveeApiKey` (Variables tab), so the key never goes in the code.<br>• `ChangeLightColour.cs`: sets the lights to the colour a viewer types (names like `light blue`, `dark red`, or a hex code). `revertAfterSeconds` sets how long it lasts; `-1` keeps it permanently.<br>• `RaveTime.cs`: runs a party scene on each light, then restores what they were before. `revertAfterSeconds` sets the length (31 for 30 seconds, 60 for 1 minute).<br>• `DemonVoiceLights.cs`: turns the lights green and pulses them with your mic while you talk, for `DurationSeconds`, then restores them. |
-| [EpicBadge](EpicBadge) | `EpicBadge.cs`: counts Epic Badge and Epic Prestige Badge redeems per viewer, tracks the prestige holder and streaks; `!badges` shows a viewer's stats. |
-| [LiveAnnouncement](LiveAnnouncement) | `LiveAnnouncement.cs`: posts "now live" with your title and game in the chat of each platform that goes live (Twitch, Kick, YouTube). Triggers are listed at the top of the file. |
+| Tool | What it does | Platforms | Guide |
+| --- | --- | --- | --- |
+| **Epic Aura** ([ViewerPointSystemWithGames](ViewerPointSystemWithGames)) | Points currency with giveaways, predictions, community goals and chat games. The viewer and mod pages are in the [epic-aura](https://github.com/iTzEpicCreator/epic-aura) repo. | Twitch, YouTube, Kick | [Setup](ViewerPointSystemWithGames/README.md) |
+| **Song Request** ([songrequest](songrequest)) | YouTube song requests by command or channel points, with a queue, mod controls and a now-playing card. | Twitch, YouTube, Kick | [Setup](songrequest/README.md) |
+| **Clip Shoutout** ([Shoutout](Shoutout)) | `!so` and raid shoutouts that play a random clip of the channel in OBS, with an overlay card. | Twitch clips, message on all three | [Setup](Shoutout/README.md) |
+| **BRB Clip Reel** ([BRB](BRB)) | Plays your Twitch clips in shuffled order on your Be Right Back scene. | Twitch | [Setup](BRB/README.md) |
+| **Chat Ticker** ([chat-ticker](chat-ticker)) | One scrolling line of chat from every platform, for OBS or TikTok LIVE Studio. | Twitch, YouTube, Kick, TikTok | [Setup](chat-ticker/README.md) |
+| **Chat Dock** ([Chat](Chat)) | Puts any chat widget in an OBS dock. | Any | [Setup](Chat/README.md) |
+| **Lights** ([Lights](Lights)) | Govee light redeems: change colour, Rave Time, and lights that react to your voice. | Twitch | [Setup](Lights/README.md) |
+| **Epic Badge** ([EpicBadge](EpicBadge)) | Counts badge redeems per viewer and tracks who holds the Prestige Badge. | Twitch | [Setup](EpicBadge/README.md) |
+| **Live Announcement** ([LiveAnnouncement](LiveAnnouncement)) | Posts "now live" with your title and game in each platform's chat when it goes live. | Twitch, YouTube, Kick | [Setup](LiveAnnouncement/README.md) |
+
+## Before you start
+
+The guides assume Streamer.bot 1.0.x and OBS 28 or newer. Do these once; every guide links back here.
+
+### Connect your accounts
+In Streamer.bot, open **Platforms** and connect each platform you stream to (Twitch, YouTube, Kick). On Twitch, connect your broadcaster account. A bot account is optional; scripts that can post as the bot fall back to the broadcaster.
+
+### Turn on the WebSocket server
+Needed by Song Request, Chat Ticker and anything with a browser page.
+1. **Servers/Clients** tab, **WebSocket Server**.
+2. Address `127.0.0.1`, port `8090`, tick **Auto Start**, click **Start Server**.
+
+### Connect OBS
+Needed by Clip Shoutout, the Streamer.bot BRB player and the optional Rave Time effect.
+1. In OBS: **Tools > WebSocket Server Settings**, tick **Enable WebSocket server**, note the port and password.
+2. In Streamer.bot: **Stream Apps > OBS Studio**, right-click **Add**, enter the same port and password, tick **Auto Connect**, then connect.
+
+### Add a C# action
+Every `.cs` file here is one action.
+1. **Actions** tab, right-click the action list, **Add**, give it a name.
+2. In **Sub-Actions**, right-click, **Core > C# > Execute C# Code**.
+3. Delete the template code, paste in the whole `.cs` file, click **Compile**. The log at the bottom should say it compiled. Then **Save and Compile**.
+4. Settings are at the top of each file (or in `LoadConfig()`). After changing one, compile again.
+
+### Add a command
+1. **Commands** tab, right-click, **Add**. Type the command (for several, one per line), pick who can use it, tick **Enabled**.
+2. Open your action, right-click **Triggers**, **Core > Commands > Command Triggered**, and pick the command.
+
+### Add a channel point reward (Twitch)
+1. **Platforms > Twitch > Channel Point Rewards**, right-click, **Add**. Create the reward here rather than on Twitch's site: Twitch only lets the app that made a reward refund or complete its redemptions.
+2. Tick **User Input Required** if the guide says the reward needs text.
+3. Open your action, right-click **Triggers**, **Twitch > Channel Reward > Reward Redemption**, and pick the reward.
+
+### Chat length
+YouTube live chat cuts messages at 200 characters. The scripts keep their own replies short; keep any message text you change under 200 characters too.

@@ -66,6 +66,32 @@ If clips stop loading or playing:
 Twitch occasionally changes details of its public API, which is the most
 likely cause if something that was working suddenly stops.
 
+## Streamer.bot version (`BrbClipPlayer.cs`)
+
+The older way to do the same thing, run by Streamer.bot instead of the page itself. **Use `BrbClipReel.html` unless you need something only this has:** it needs no bot, never repeats a clip until all have played, and has the overlay card. The Streamer.bot version can also play your Highlights (full past broadcasts; experimental and off by default), and it has no card.
+
+### Install
+1. Connect OBS to Streamer.bot ([Before you start](../README.md#before-you-start)).
+2. In OBS, add a **Browser** source called `BrbClip` to your `Be Right Back` scene. Leave the URL as anything; the script sets it. Tick **Control audio via OBS**.
+3. In Streamer.bot, add an action and paste in `BrbClipPlayer.cs` ([how](../README.md#add-a-c-action)).
+4. Right-click **Triggers**, **OBS > Scene Changed**, so it runs when you switch scenes. The script only plays when the new scene is `brbSceneName`.
+5. Switch to your BRB scene: clips play back to back until you switch away.
+
+### Settings
+All in `LoadConfig()`:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `obsScene`, `brbSceneName` | `Be Right Back` | Your BRB scene's exact name |
+| `obsClipSource` | `BrbClip` | The browser source's name |
+| `groupName` | blank | If `BrbClip` is inside an OBS group, the group's name |
+| `includeClips`, `clipsToConsider` | on, 30 | Play your clips, picked from this many |
+| `includeHighlights`, `highlightsToConsider` | off, 20 | Also play Highlights (experimental) |
+| `bufferSeconds`, `maxClipSeconds` | 2, 0 | Gap between clips; longest a clip may play (0 = whole clip) |
+| `enableClipGradientBorder`, `gradientColors`, `gradientBorderWidth`, `gradientSpeedSeconds` | on, rainbow | Animated border, same look as the shoutout |
+
+Don't run both versions on the same scene.
+
 ## Changelog
 
 - Added a self-contained overlay card: avatar, "BE RIGHT BACK" header,

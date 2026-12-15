@@ -2,7 +2,7 @@
 
 A cross-platform points currency for Twitch, YouTube and Kick, with giveaways, predictions, community goals, a timed welcome message and Apex Legends themed chat games. One action, one command, one timer, one C# file. Needs no extra references.
 
-For viewers: share `VIEWER_GUIDE.md`. It explains how to earn and spend Epic Aura without any setup details, and it's the link `!aurahelp` sends in chat (`HelpUrl` in the code).
+For viewers: share the [Epic Aura viewer guide](https://itzepiccreator.github.io/epic-aura/). It explains how to earn and spend Epic Aura without any setup details, and it's the link `!aurahelp` sends in chat (`HelpUrl` in the code; point it at your own page if you host one). The same guide as Markdown is [`Viewer_guide.md`](https://github.com/iTzEpicCreator/epic-aura/blob/main/Viewer_guide.md), and mods have their own [mod guide](https://itzepiccreator.github.io/epic-aura/Mods.html).
 
 ## Install (first time, about 5 minutes)
 
@@ -155,7 +155,7 @@ Amounts accept numbers, `all`, `half` and `2k` style.
 
 ## Settings
 
-Everything adjustable is in the CONFIG blocks at the top of the code: currency name, earn rate, sub multiplier, game odds and cooldowns, ring and fight settings, legend list, welcome messages (`PromoLines`), `HelpUrl`, command names and all the chat lines. Compile again after any change.
+Everything adjustable is in the CONFIG blocks at the top of the code: currency name, earn rate, sub multiplier, game odds and cooldowns, ring and fight settings, legend list, welcome messages (`PromoLines`), `HelpUrl`, giveaway rules (`GiveawayAutoDraw`, `GiveawayReminderSec`, `SubBonusEntries`, `VipBonusEntries`, `ActiveWindowDays`), cross-platform duplicate filtering (`IgnoreCrossPlatformDuplicates`, `DuplicateWindowSec`), command names and all the chat lines. Compile again after any change.
 
 ## Notes
 
