@@ -56,6 +56,18 @@ public class CPHInline
     // Rain (admin gives everyone present the same amount)
     private const double RainWindowMin = 15;      // "present" = seen by Present Viewers or used a command this recently
 
+    // Giveaways
+    private const bool GiveawayAutoDraw = false;      // true = draw a winner automatically when a timed giveaway's time runs out
+    private const double GiveawayReminderSec = 60;   // "1 minute left" reminder for timed giveaways
+    private const int SubBonusEntries = 1;           // free extra entries for subs/members in every giveaway (0 = off)
+    private const int VipBonusEntries = 1;           // free extra entries for VIPs (stacks with the sub bonus)
+    private const int ActiveWindowDays = 30;         // "active 5" = seen on 5+ stream days within this many days
+
+    // ChatRD (and similar tools) post one message on every platform at once, so a command arrives 2 or 3 times.
+    // When the same person sends the same command from a different platform within this window, only the first one runs.
+    private const bool IgnoreCrossPlatformDuplicates = true;
+    private const double DuplicateWindowSec = 20;
+
     // ============================================================
     // CONFIG: APEX FIGHT   !fight <legend> <1v1|1v2|1v3> <amount>
     // ============================================================
@@ -208,7 +220,7 @@ public class CPHInline
         "This chat runs on Epic Aura! You're earning it right now just by being here. Spend it on !fight, !ring, !duel, giveaways and more. Type !aurahelp to get started!"
     };
 
-    private const string HelpUrl = "";   // paste your viewer guide share link here, sent as a second message after !aurahelp. "" turns it off
+    private const string HelpUrl = "https://itzepiccreator.github.io/epic-aura/index.html";   // paste your viewer guide share link here, sent as a second message after !aurahelp. "" turns it off
 
     // Rotates in order. Keep each under 200 characters (YouTube limit).
     private static readonly string[] PromoLines =
@@ -309,6 +321,7 @@ public class CPHInline
         public DateTime LastAccrualUtc;
         public List<string> Accounts = new List<string>();   // "platform:userId"
         public Dictionary<string, long> Stats = new Dictionary<string, long>();   // game stats, see GameTopCategories
+        public List<string> ActiveDays = new List<string>();   // dates (yyyy-MM-dd) seen while live, kept for 60 days
     }
 
     public class GiveawayState
@@ -320,6 +333,13 @@ public class CPHInline
         public bool Drawn;
         public Dictionary<string, int> Tickets = new Dictionary<string, int>();   // walletId -> tickets
         public List<string> Winners = new List<string>();
+        public bool FollowersOnly;                                   // Twitch followers only
+        public DateTime EndsUtc = DateTime.MinValue;                 // MinValue = no time limit
+        public bool ReminderSent;
+        public List<string> VerifiedFollowers = new List<string>();  // walletIds already checked this giveaway
+        public int MinFollowDays;                                    // 0 = any follower
+        public int MinActiveDays;                                    // 0 = no activity requirement
+        public Dictionary<string, int> Bonus = new Dictionary<string, int>();   // walletId -> free sub/VIP entries
     }
 
     public class PredictionBet
@@ -354,6 +374,7 @@ public class CPHInline
         public PredictionState Prediction;
         public GoalState Goal;
         public int Season = 1;
+        public string TwitchBroadcasterId;   // learned from Twitch events, used for follow-age lookups
     }
 
     // ============================================================
@@ -395,6 +416,9 @@ public class CPHInline
     private static System.Threading.Timer heistTimer;
     private static DateTime heistCooldownUntil = DateTime.MinValue;
     private static DropState drop;
+    private static System.Threading.Timer giveawayTimer;
+    private static readonly Dictionary<string, KeyValuePair<DateTime, DateTime>> followCache = new Dictionary<string, KeyValuePair<DateTime, DateTime>>();   // twitchId -> (followedAt or MinValue, checkedAt)
+    private static readonly Dictionary<string, KeyValuePair<string, DateTime>> recentCommands = new Dictionary<string, KeyValuePair<string, DateTime>>();   // "name|command" -> (platform, time)
     private class PendingReset { public string AdminKey; public string Scope; public DateTime ExpiresUtc; }
     private static PendingReset pendingReset;
     private static readonly Dictionary<string, DateTime> fightCooldowns = new Dictionary<string, DateTime>();   // walletId
@@ -453,6 +477,7 @@ public class CPHInline
         if (platform == null) return true;
 
         lastPresentTickUtc = DateTime.UtcNow;   // used by the promo timer as a "we're live" check
+        LearnTwitchBroadcaster(platform);
 
         // Kick/YouTube pass isLive, skip if offline
         object live;
@@ -475,6 +500,7 @@ public class CPHInline
 
             Wallet w = GetOrCreateWallet(platform, id, name, login);
             lastSeen[w.Id] = now;
+            MarkActive(w);
             if (paidThisTick.Contains(w.Id)) continue;
             paidThisTick.Add(w.Id);   // linked accounts present on two platforms
 
@@ -542,7 +568,15 @@ public class CPHInline
         c.Owner = AdminIds.Contains(c.Key) || IsBroadcaster(platform, userId);
         if (c.Owner) c.Admin = true;
         CPH.LogInfo($"[EpicAura] {cmd} from {c.Key} ({userName}) admin={c.Admin} owner={c.Owner}");
+
+        if (IgnoreCrossPlatformDuplicates && IsCrossPlatformDuplicate(c, cmd + " " + rawInput))
+        {
+            CPH.LogInfo($"[EpicAura] Skipped {cmd} from {c.Key}, same command already ran from another platform");
+            return true;
+        }
         lastSeen[c.Me.Id] = DateTime.UtcNow;
+        MarkActive(c.Me);
+        LearnTwitchBroadcaster(platform);
 
         switch (cmd)
         {
@@ -874,6 +908,7 @@ public class CPHInline
             else AddStat(keep, st.Key, st.Value);
         }
         if (merge.LastAccrualUtc > keep.LastAccrualUtc) keep.LastAccrualUtc = merge.LastAccrualUtc;
+        foreach (string day in merge.ActiveDays) if (!keep.ActiveDays.Contains(day)) keep.ActiveDays.Add(day);
 
         foreach (string acc in merge.Accounts)
         {
@@ -1480,13 +1515,71 @@ public class CPHInline
                 long cost; int max;
                 if (c.Parts.Length < 4 || !long.TryParse(c.Parts[1], out cost) || !int.TryParse(c.Parts[2], out max) || cost < 0 || max < 1)
                 {
-                    Say(c, $"that's not quite right. Use {CmdGiveaway} start <ticket price> <max tickets each> <prize>, e.g. {CmdGiveaway} start 100 5 Apex Coins. Price 0 = free.");
+                    Say(c, $"that's not quite right. Use {CmdGiveaway} start <ticket price> <max tickets each> [followers 30d] [active 5] [10m] <prize>, e.g. {CmdGiveaway} start 0 1 followers 30d active 5 10m Apex Coins. Price 0 = free.");
                     return;
                 }
                 if (cost == 0) max = 1;   // free giveaway: one entry each
 
-                store.Giveaway = new GiveawayState { Prize = JoinParts(c.Parts, 3, c.Parts.Length - 3), TicketCost = cost, MaxTickets = max, Open = true };
+                // Optional settings between the numbers and the prize: followers, and a time limit like 10m
+                bool followersOnly = false;
+                int minFollowDays = 0, minActiveDays = 0;
+                TimeSpan length = TimeSpan.Zero;
+                int prizeStart = 3;
+                while (prizeStart < c.Parts.Length)
+                {
+                    string opt = c.Parts[prizeStart].ToLowerInvariant();
+                    TimeSpan t;
+                    int n;
+                    string followWord = new[] { "followers", "follower", "follows" }.FirstOrDefault(w => opt.StartsWith(w));
+                    if (followWord != null && (opt == followWord || TryParseDays(opt.Substring(followWord.Length), out n)))
+                    {
+                        // followers, followers 30d, followers30d
+                        followersOnly = true;
+                        prizeStart++;
+                        if (opt != followWord) TryParseDays(opt.Substring(followWord.Length), out minFollowDays);
+                        else if (prizeStart < c.Parts.Length && TryParseDays(c.Parts[prizeStart].ToLowerInvariant(), out n)) { minFollowDays = n; prizeStart++; }
+                    }
+                    else if (opt == "active" || opt == "regulars")
+                    {
+                        // active 5 = seen on 5+ stream days in the last 30 days
+                        prizeStart++;
+                        if (prizeStart >= c.Parts.Length || !int.TryParse(c.Parts[prizeStart], out minActiveDays) || minActiveDays < 1 || minActiveDays > ActiveWindowDays)
+                        {
+                            Say(c, $"put a number of stream days after active (1 to {ActiveWindowDays}), e.g. active 5");
+                            return;
+                        }
+                        prizeStart++;
+                    }
+                    else if (opt.StartsWith("active") && int.TryParse(opt.Substring(6), out n) && n >= 1 && n <= ActiveWindowDays) { minActiveDays = n; prizeStart++; }
+                    else if (TryParseLength(opt, out t)) { length = t; prizeStart++; }
+                    else break;
+                }
+
+                if (prizeStart >= c.Parts.Length)
+                {
+                    Say(c, $"add a prize at the end, e.g. {CmdGiveaway} start 0 1 followers 10m Apex Coins");
+                    return;
+                }
+                if (length != TimeSpan.Zero && (length.TotalSeconds < 30 || length.TotalHours > 24))
+                {
+                    Say(c, "the time limit needs to be between 30s and 24h, e.g. 10m or 1h.");
+                    return;
+                }
+
+                store.Giveaway = new GiveawayState
+                {
+                    Prize = JoinParts(c.Parts, prizeStart, c.Parts.Length - prizeStart),
+                    TicketCost = cost,
+                    MaxTickets = max,
+                    Open = true,
+                    FollowersOnly = followersOnly,
+                    MinFollowDays = minFollowDays,
+                    MinActiveDays = minActiveDays,
+                    EndsUtc = length == TimeSpan.Zero ? DateTime.MinValue : DateTime.UtcNow.Add(length),
+                    ReminderSent = length.TotalSeconds <= GiveawayReminderSec * 2   // no "1 minute left" on very short giveaways
+                };
                 Announce("Giveaway open! " + GiveawayStatus(store.Giveaway));
+                if (length != TimeSpan.Zero) ArmGiveawayTimer();
                 break;
 
             case "close":
@@ -1538,10 +1631,12 @@ public class CPHInline
         string msg;
         if (g == null || !g.Open)
             msg = $"How giveaways work: when one is running, type {CmdEnter} to join. Some are free, some cost {CurrencyName} per ticket. More tickets = better odds. Winners are picked at random!";
+        else if (g.TicketCost == 0 && (g.FollowersOnly || g.MinActiveDays > 0 || g.EndsUtc != DateTime.MinValue))
+            msg = $"The giveaway for {g.Prize} is FREE!{GiveawayRules(g)} Type {CmdEnter} once to join.{BonusNote()} Good luck!";
         else if (g.TicketCost == 0)
-            msg = $"The giveaway for {g.Prize} is FREE! Just type {CmdEnter} once to join. The winner is picked at random and announced in chat. Good luck!";
+            msg = $"The giveaway for {g.Prize} is FREE! Just type {CmdEnter} once to join.{BonusNote()} The winner is picked at random and announced in chat. Good luck!";
         else
-            msg = $"Giveaway for {g.Prize}: tickets are {Fmt(g.TicketCost)} {CurrencyName} each. {CmdEnter} buys 1, {CmdEnter} 3 buys 3, {CmdEnter} max buys up to {g.MaxTickets}. More tickets = better odds!";
+            msg = $"Giveaway for {g.Prize}: tickets are {Fmt(g.TicketCost)} {CurrencyName} each.{GiveawayRules(g)} {CmdEnter} buys 1, {CmdEnter} 3 buys 3, {CmdEnter} max buys up to {g.MaxTickets}. More tickets = better odds!{BonusNote()}";
 
         if (c.Admin) { Announce(msg); return; }
 
@@ -1610,8 +1705,8 @@ public class CPHInline
     {
         var entries = g.Tickets
             .Where(kv => store.Wallets.ContainsKey(kv.Key))
-            .Select(kv => new { W = store.Wallets[kv.Key], T = kv.Value })
-            .OrderByDescending(x => x.T).ThenBy(x => x.W.Name)
+            .Select(kv => new { W = store.Wallets[kv.Key], T = kv.Value, B = BonusFor(g, kv.Key) })
+            .OrderByDescending(x => x.T + x.B).ThenBy(x => x.W.Name)
             .ToList();
 
         try
@@ -1621,14 +1716,15 @@ public class CPHInline
             sb.Append("Ticket price,").Append(g.TicketCost).Append("\r\n");
             sb.Append("People,").Append(entries.Count).Append("\r\n");
             sb.Append("Tickets,").Append(entries.Sum(e => e.T)).Append("\r\n\r\n");
-            sb.Append("Name,Platforms,Tickets,Chance,Won\r\n");
+            sb.Append("Name,Platforms,Tickets,Bonus entries,Chance,Won\r\n");
 
-            double total = Math.Max(1, entries.Sum(e => e.T));
+            double total = Math.Max(1, entries.Sum(e => e.T + e.B));
             foreach (var e in entries)
                 sb.Append(Csv(e.W.Name)).Append(',')
                   .Append(Csv(string.Join(" + ", e.W.Accounts.Select(a => Cap(PlatformOfKey(a))).Distinct()))).Append(',')
                   .Append(e.T).Append(',')
-                  .Append((e.T / total * 100).ToString("0.0", CultureInfo.InvariantCulture)).Append("%,")
+                  .Append(e.B).Append(',')
+                  .Append(((e.T + e.B) / total * 100).ToString("0.0", CultureInfo.InvariantCulture)).Append("%,")
                   .Append(g.Winners.Contains(e.W.Id) ? "Yes" : "").Append("\r\n");
 
             string file = Path.Combine(DataDir, "giveaway-entries.csv");
@@ -1643,6 +1739,370 @@ public class CPHInline
         }
     }
 
+    // " Twitch followers only. Closes in 9m." style extras for giveaway messages
+    private string GiveawayRules(GiveawayState g)
+    {
+        string rules = !g.FollowersOnly ? "" : g.MinFollowDays > 0 ? $" Twitch followers of {g.MinFollowDays}+ days." : " Twitch followers only.";
+        if (g.MinActiveDays > 0) rules += $" Regulars only ({g.MinActiveDays}+ stream days).";
+        if (g.Open && g.EndsUtc != DateTime.MinValue)
+        {
+            TimeSpan left = g.EndsUtc - DateTime.UtcNow;
+            rules += left.TotalSeconds > 0 ? $" Closes in {FmtLength(left)}." : " Closing now.";
+        }
+        return rules;
+    }
+
+    private static int BonusFor(GiveawayState g, string walletId)
+    {
+        int b;
+        return g.Bonus != null && g.Bonus.TryGetValue(walletId, out b) ? b : 0;
+    }
+
+    private static string BonusNote()
+    {
+        if (SubBonusEntries > 0 && VipBonusEntries > 0) return $" Subs and VIPs get +{SubBonusEntries} bonus entry!";
+        if (SubBonusEntries > 0) return $" Subs get +{SubBonusEntries} bonus entry!";
+        if (VipBonusEntries > 0) return $" VIPs get +{VipBonusEntries} bonus entry!";
+        return "";
+    }
+
+    // ============================================================
+    // LOYALTY: stream days and follow age
+    // ============================================================
+
+    // Records today as a stream day for this viewer, only while live (a viewer tick in the last 15 mins)
+    private void MarkActive(Wallet w)
+    {
+        if ((DateTime.UtcNow - lastPresentTickUtc).TotalMinutes > PromoLiveWindowMin) return;
+        string today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (w.ActiveDays.Contains(today)) return;
+
+        w.ActiveDays.Add(today);
+        string oldest = DateTime.Now.AddDays(-60).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        w.ActiveDays.RemoveAll(d => string.CompareOrdinal(d, oldest) < 0);
+    }
+
+    private static int ActiveDayCount(Wallet w)
+    {
+        string from = DateTime.Now.AddDays(-(ActiveWindowDays - 1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return w.ActiveDays.Count(d => string.CompareOrdinal(d, from) >= 0);
+    }
+
+    // Twitch events carry the channel's ID, which the follow-age lookup needs
+    private void LearnTwitchBroadcaster(string platform)
+    {
+        if (platform != "twitch") return;
+        string id = Arg("broadcastUserId");
+        if (id != "" && id != store.TwitchBroadcasterId) store.TwitchBroadcasterId = id;
+    }
+
+    private string TwitchBroadcasterId()
+    {
+        if (!string.IsNullOrEmpty(store.TwitchBroadcasterId)) return store.TwitchBroadcasterId;
+        string own = AdminIds.FirstOrDefault(a => a.StartsWith("twitch:"));   // your own Twitch ID from AdminIds
+        return own == null ? null : own.Substring(7);
+    }
+
+    // 30d, 2w, 30 -> days
+    private static bool TryParseDays(string text, out int days)
+    {
+        days = 0;
+        if (string.IsNullOrEmpty(text)) return false;
+        int mult = 1;
+        if (text.EndsWith("d")) text = text.Substring(0, text.Length - 1);
+        else if (text.EndsWith("w")) { text = text.Substring(0, text.Length - 1); mult = 7; }
+        else return false;   // needs d or w, so it can't be mixed up with a time limit like 10m
+        int n;
+        if (!int.TryParse(text, out n) || n < 1 || n > 3650) return false;
+        days = n * mult;
+        return true;
+    }
+
+    private bool HasFollowedLongEnough(Ctx c, GiveawayState g, string twitchId)
+    {
+        DateTime followedAt;
+        string error;
+        if (!TryGetFollowDate(twitchId, out followedAt, out error))
+        {
+            CPH.LogWarn($"[EpicAura] Follow age check failed for twitch:{twitchId}: {error}");
+            Say(c, "couldn't check your follow age right now, try again in a moment.");
+            return false;
+        }
+
+        if (followedAt == DateTime.MinValue)
+        {
+            Say(c, $"this giveaway is for Twitch followers of {g.MinFollowDays}+ days. Follow on Twitch to be ready for the next one!");
+            return false;
+        }
+
+        int days = (int)Math.Floor((DateTime.UtcNow - followedAt).TotalDays);
+        CPH.LogInfo($"[EpicAura] Follow age twitch:{twitchId} = {days} days");
+        if (days < g.MinFollowDays)
+        {
+            Say(c, $"this one's for followers of {g.MinFollowDays}+ days, you're on {days}. Stick around, there'll be more!");
+            return false;
+        }
+
+        g.VerifiedFollowers.Add(c.Me.Id);
+        return true;
+    }
+
+    // Asks Twitch when this user followed. followedAt = MinValue means they don't follow.
+    // Results are kept for 10 minutes so !enter spam doesn't hammer Twitch.
+    private bool TryGetFollowDate(string twitchId, out DateTime followedAt, out string error)
+    {
+        followedAt = DateTime.MinValue;
+        error = null;
+
+        KeyValuePair<DateTime, DateTime> cached;
+        if (followCache.TryGetValue(twitchId, out cached) && (DateTime.UtcNow - cached.Value).TotalMinutes < 10)
+        {
+            followedAt = cached.Key;
+            return true;
+        }
+
+        string broadcasterId = TwitchBroadcasterId();
+        if (string.IsNullOrEmpty(broadcasterId)) { error = "don't know your Twitch channel ID yet. Add your twitch ID to AdminIds."; return false; }
+
+        string token = CphString("TwitchOAuthToken");
+        string clientId = CphString("TwitchClientId");
+        if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(clientId)) { error = "couldn't read the Twitch login from Streamer.bot. Is the broadcaster account connected?"; return false; }
+
+        string body;
+        if (!HttpGet($"https://api.twitch.tv/helix/channels/followers?broadcaster_id={broadcasterId}&user_id={twitchId}",
+                     new[] { "Client-Id", clientId, "Authorization", "Bearer " + token }, out body, out error))
+            return false;
+
+        // {"data":[{"user_id":"..","followed_at":"2024-01-02T03:04:05Z"}],...}  An empty data list = not following.
+        const string marker = "\"followed_at\":\"";
+        int at = body.IndexOf(marker, StringComparison.Ordinal);
+        if (at >= 0)
+        {
+            int startAt = at + marker.Length;
+            int endAt = body.IndexOf('"', startAt);
+            DateTime parsed;
+            if (endAt < 0 || !DateTime.TryParse(body.Substring(startAt, endAt - startAt), CultureInfo.InvariantCulture,
+                                                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out parsed))
+            {
+                error = "unexpected reply from Twitch: " + body;
+                return false;
+            }
+            followedAt = parsed;
+        }
+        else if (body.IndexOf("\"data\"", StringComparison.Ordinal) < 0)
+        {
+            error = "unexpected reply from Twitch: " + body;
+            return false;
+        }
+
+        followCache[twitchId] = new KeyValuePair<DateTime, DateTime>(followedAt, DateTime.UtcNow);
+        return true;
+    }
+
+    // Reads a Streamer.bot string property by name, so a missing one is a clear log message instead of a compile error
+    private string CphString(string property)
+    {
+        try
+        {
+            var prop = CPH.GetType().GetProperty(property);
+            object value = prop == null ? null : prop.GetValue(CPH, null);
+            return value == null ? null : value.ToString();
+        }
+        catch { return null; }
+    }
+
+    // Plain web GET with a 5 second timeout. Uses .NET's WebRequest through reflection,
+    // so Streamer.bot needs no extra references added.
+    private static bool HttpGet(string url, string[] headerPairs, out string body, out string error)
+    {
+        body = null;
+        error = null;
+        try
+        {
+            Type requestType = Type.GetType("System.Net.WebRequest, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089")
+                               ?? Type.GetType("System.Net.WebRequest, System.Net.Requests");
+            if (requestType == null) { error = "web requests aren't available"; return false; }
+
+            object request = requestType.GetMethod("Create", new[] { typeof(string) }).Invoke(null, new object[] { url });
+            request.GetType().GetProperty("Timeout").SetValue(request, 5000, null);
+
+            object headers = request.GetType().GetProperty("Headers").GetValue(request, null);
+            var add = headers.GetType().GetMethod("Add", new[] { typeof(string), typeof(string) });
+            for (int i = 0; i + 1 < headerPairs.Length; i += 2) add.Invoke(headers, new object[] { headerPairs[i], headerPairs[i + 1] });
+
+            object response = request.GetType().GetMethod("GetResponse", Type.EmptyTypes).Invoke(request, null);
+            try
+            {
+                var stream = (Stream)response.GetType().GetMethod("GetResponseStream", Type.EmptyTypes).Invoke(response, null);
+                using (var reader = new StreamReader(stream)) body = reader.ReadToEnd();
+            }
+            finally { ((IDisposable)response).Dispose(); }
+            return true;
+        }
+        catch (System.Reflection.TargetInvocationException ex)
+        {
+            error = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
+            if (error.Contains("401")) error += " (Twitch refused: reconnect the broadcaster account in Streamer.bot so it has the follower permission)";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    // Twitch follow check for followers-only giveaways. Viewers on other platforms count if their wallet has a linked Twitch account.
+    private bool IsTwitchFollower(Ctx c, GiveawayState g)
+    {
+        if (g.VerifiedFollowers.Contains(c.Me.Id)) return true;
+
+        string twitchKey = c.Me.Accounts.FirstOrDefault(a => PlatformOfKey(a) == "twitch");
+        if (twitchKey == null)
+        {
+            Say(c, $"this giveaway is for Twitch followers only. Enter from Twitch, or link your Twitch with {CmdLink} twitch <your Twitch name>.");
+            return false;
+        }
+
+        string twitchId = twitchKey.Substring(twitchKey.IndexOf(':') + 1);
+        if (g.MinFollowDays > 0) return HasFollowedLongEnough(c, g, twitchId);
+
+        bool following;
+        try
+        {
+            var info = CPH.TwitchGetExtendedUserInfoById(twitchId);
+            if (info == null) throw new Exception("no user info returned");
+            following = info.IsFollowing;
+        }
+        catch (Exception ex)
+        {
+            CPH.LogWarn($"[EpicAura] Follow check failed for twitch:{twitchId}: {ex.Message}");
+            Say(c, "couldn't check your follow right now, try again in a moment.");
+            return false;
+        }
+
+        CPH.LogInfo($"[EpicAura] Follow check twitch:{twitchId} following={following}");
+        if (!following)
+        {
+            Say(c, $"this giveaway is for Twitch followers only. Hit follow on Twitch, then type {CmdEnter} again!");
+            return false;
+        }
+
+        g.VerifiedFollowers.Add(c.Me.Id);
+        return true;
+    }
+
+    // Checks every 5 seconds: posts the reminder, then closes entries when time is up
+    private void ArmGiveawayTimer()
+    {
+        if (giveawayTimer != null) giveawayTimer.Dispose();
+        giveawayTimer = new System.Threading.Timer(OnGiveawayTimer, null, 5000, 5000);
+    }
+
+    private void StopGiveawayTimer()
+    {
+        if (giveawayTimer != null) { giveawayTimer.Dispose(); giveawayTimer = null; }
+    }
+
+    private void OnGiveawayTimer(object state)
+    {
+        lock (Gate)
+        {
+            try { GiveawayTick(); }
+            catch (Exception ex) { CPH.LogError("[EpicAura] Giveaway timer: " + ex); }
+        }
+    }
+
+    private void GiveawayTick()
+    {
+        var g = store == null ? null : store.Giveaway;
+        if (g == null || !g.Open || g.EndsUtc == DateTime.MinValue) { StopGiveawayTimer(); return; }
+
+        double left = (g.EndsUtc - DateTime.UtcNow).TotalSeconds;
+        if (left <= 0)
+        {
+            g.Open = false;
+            StopGiveawayTimer();
+
+            if (g.Tickets.Count == 0)
+                Announce($"Time's up! Nobody entered the {g.Prize} giveaway.");
+            else if (GiveawayAutoDraw)
+            {
+                Announce($"Time's up! Entries for {g.Prize} are closed. {GiveawayCounts(g)} Drawing the winner...");
+                g.Drawn = true;
+                DrawWinner(g);
+                SaveEntries(g);
+            }
+            else
+                Announce($"Time's up! Entries for {g.Prize} are closed. {GiveawayCounts(g)} The winner will be drawn soon!");
+
+            Save();
+            return;
+        }
+
+        if (!g.ReminderSent && left <= GiveawayReminderSec)
+        {
+            g.ReminderSent = true;
+            Announce($"{FmtLength(TimeSpan.FromSeconds(GiveawayReminderSec))} left to enter the {g.Prize} giveaway! Type {CmdEnter} to join.");
+            Save();
+        }
+    }
+
+    // Reads 90s, 10m, 1h, 1h30m. Returns false for anything else.
+    private static bool TryParseLength(string text, out TimeSpan length)
+    {
+        length = TimeSpan.Zero;
+        if (string.IsNullOrEmpty(text)) return false;
+
+        long number = -1;
+        foreach (char ch in text)
+        {
+            if (ch >= '0' && ch <= '9')
+            {
+                number = (number < 0 ? 0 : number * 10) + (ch - '0');
+                if (number > 100000) return false;
+                continue;
+            }
+            if (number < 0) return false;
+            if (ch == 's') length += TimeSpan.FromSeconds(number);
+            else if (ch == 'm') length += TimeSpan.FromMinutes(number);
+            else if (ch == 'h') length += TimeSpan.FromHours(number);
+            else return false;
+            number = -1;
+        }
+        return number < 0 && length > TimeSpan.Zero;   // must end with a unit
+    }
+
+    private static string FmtLength(TimeSpan t)
+    {
+        if (t.TotalSeconds < 60) return $"{Math.Max(1, (int)Math.Ceiling(t.TotalSeconds))}s";
+        int mins = (int)Math.Ceiling(t.TotalSeconds / 60);
+        if (mins < 60) return $"{mins}m";
+        return mins % 60 == 0 ? $"{mins / 60}h" : $"{mins / 60}h {mins % 60}m";
+    }
+
+    // True if the same person sent the same command from a different platform a moment ago (ChatRD sends to every platform).
+    // "Same person" = the owner on any platform, the same wallet (linked accounts), or the same name.
+    private bool IsCrossPlatformDuplicate(Ctx c, string command)
+    {
+        DateTime now = DateTime.UtcNow;
+        foreach (string old in recentCommands.Where(kv => (now - kv.Value.Value).TotalSeconds > DuplicateWindowSec).Select(kv => kv.Key).ToList())
+            recentCommands.Remove(old);
+
+        string text = string.Join(" ", command.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+        var keys = new List<string> { "w:" + c.Me.Id + "|" + text, "n:" + NormName(c.Name) + "|" + text };
+        if (c.Owner) keys.Add("owner|" + text);
+
+        foreach (string key in keys)
+        {
+            KeyValuePair<string, DateTime> seen;
+            if (recentCommands.TryGetValue(key, out seen) && seen.Key != c.Platform) return true;
+        }
+
+        foreach (string key in keys) recentCommands[key] = new KeyValuePair<string, DateTime>(c.Platform, now);
+        return false;
+    }
+
     private string NoGiveaway()
     {
         return $"there's no giveaway running. Start one with {CmdGiveaway} start <ticket price> <max tickets each> <prize>, e.g. {CmdGiveaway} start 100 5 Apex Coins.";
@@ -1652,6 +2112,17 @@ public class CPHInline
     {
         var g = store.Giveaway;
         if (g == null || !g.Open) { Say(c, "no giveaway open right now."); return; }
+        // All checked before any Aura is spent. The owner skips them so you can test.
+        if (!c.Owner && g.MinActiveDays > 0 && !g.VerifiedFollowers.Contains(c.Me.Id))
+        {
+            int days = ActiveDayCount(c.Me);
+            if (days < g.MinActiveDays)
+            {
+                Say(c, $"this one's for regulars: here on {g.MinActiveDays}+ stream days in the last {ActiveWindowDays} days. You're on {days}. Keep coming back!");
+                return;
+            }
+        }
+        if (g.FollowersOnly && !c.Owner && !IsTwitchFollower(c, g)) return;
 
         int have;
         g.Tickets.TryGetValue(c.Me.Id, out have);
@@ -1672,25 +2143,38 @@ public class CPHInline
 
         TrySpend(c.Me, want * g.TicketCost);
         g.Tickets[c.Me.Id] = have + want;
-        Say(c, $"you have {have + want} ticket(s) for {g.Prize}. Good luck!");
+
+        // Free sub/VIP entries, worked out once on their first entry
+        if (!g.Bonus.ContainsKey(c.Me.Id))
+        {
+            bool isSub = ArgBool("isSubscribed") || ArgBool("isSponsor") || ArgBool("isMember") || ArgBool("subscribed");
+            bool isVip = ArgBool("isVip");
+            g.Bonus[c.Me.Id] = (isSub ? SubBonusEntries : 0) + (isVip ? VipBonusEntries : 0);
+        }
+
+        int bonus = g.Bonus[c.Me.Id];
+        string extra = bonus > 0 ? $" +{bonus} bonus" : "";
+        Say(c, $"you have {have + want} ticket(s){extra} for {g.Prize}. Good luck!");
     }
 
     private void DrawWinner(GiveawayState g)
     {
         var pool = g.Tickets.Where(kv => !g.Winners.Contains(kv.Key) && store.Wallets.ContainsKey(kv.Key)).ToList();
-        int total = pool.Sum(kv => kv.Value);
+        int total = pool.Sum(kv => kv.Value + BonusFor(g, kv.Key));
         if (total == 0) { Announce("No eligible entries left to draw from."); return; }
 
         int pick = Rng.Next(total);
         foreach (var kv in pool)
         {
-            pick -= kv.Value;
+            int bonus = BonusFor(g, kv.Key);
+            pick -= kv.Value + bonus;
             if (pick >= 0) continue;
 
             Wallet w = store.Wallets[kv.Key];
             g.Winners.Add(w.Id);
             string platforms = string.Join(", ", w.Accounts.Select(a => Cap(PlatformOfKey(a))).Distinct());
-            Announce($"The winner of {g.Prize} is {w.Name} ({platforms}) with {kv.Value} ticket(s)! Congrats!");
+            string extra = bonus > 0 ? $" +{bonus} bonus" : "";
+            Announce($"The winner of {g.Prize} is {w.Name} ({platforms}) with {kv.Value} ticket(s){extra}! Congrats!");
             return;
         }
     }
@@ -1699,7 +2183,7 @@ public class CPHInline
     {
         string price = g.TicketCost == 0 ? "Free entry" : $"{Fmt(g.TicketCost)} per ticket, max {g.MaxTickets}";
         string state = g.Open ? $"Type {CmdEnter} to join." : "Entries closed.";
-        return $"Prize: {g.Prize}. {price}. {state} {GiveawayCounts(g)}";
+        return $"Prize: {g.Prize}. {price}.{GiveawayRules(g)} {state} {GiveawayCounts(g)}";
     }
 
     private static string GiveawayCounts(GiveawayState g)
@@ -2234,9 +2718,17 @@ public class CPHInline
         {
             if (w.Accounts == null) w.Accounts = new List<string>();
             if (w.Stats == null) w.Stats = new Dictionary<string, long>();
+            if (w.ActiveDays == null) w.ActiveDays = new List<string>();
         }
 
         CPH.LogInfo($"[EpicAura] Loaded {store.Wallets.Count} wallets");
+        if (store.Giveaway != null)
+        {
+            if (store.Giveaway.Winners == null) store.Giveaway.Winners = new List<string>();
+            if (store.Giveaway.VerifiedFollowers == null) store.Giveaway.VerifiedFollowers = new List<string>();
+            if (store.Giveaway.Bonus == null) store.Giveaway.Bonus = new Dictionary<string, int>();
+            if (store.Giveaway.Open && store.Giveaway.EndsUtc != DateTime.MinValue) ArmGiveawayTimer();   // carries on after a restart
+        }
         if (AdminIds.Count == 0)
             CPH.LogInfo("[EpicAura] AdminIds is empty. The broadcaster is detected automatically, but if owner commands don't work on a platform, use !auraid there and add the ID.");
     }

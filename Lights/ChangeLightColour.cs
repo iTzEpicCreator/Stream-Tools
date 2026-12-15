@@ -1,171 +1,197 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
-public class CPHInline : CPHInlineBase
+public class CPHInline
 {
-    // grouped config
-    const string multicastIp = "239.255.255.250";
-    const int discoveryPort = 4001;
-    const int listenPort = 4002;
     const int controlPort = 4003;
-    const int discoveryWindowMs = 1000;
-    const int revertAfterSeconds = 30; // how long the redeem colour lasts before reverting
+    // Govee API key is read from a persisted Streamer.bot global variable called "goveeApiKey"
+    // (Variables tab), so it never has to live in the code
+    string goveeApiKey => CPH.GetGlobalVar<string>("goveeApiKey", true);
 
-    // map each redeem name to a target light's device ID
-    // use null to grab whichever light replies first, or "ALL" to control every light at once
-    static readonly Dictionary<string, string> RedeemTargets = new Dictionary<string, string>
+    // map each redeem name to LAN light IP(s), each paired with its Cloud API sku/device id (for state checks only)
+    static readonly Dictionary<string, (string ip, string sku, string deviceId)[]> RedeemTargets =
+        new Dictionary<string, (string, string, string)[]>
     {
-        { "Change Light Colour", null },
-        { "Change All Lights", "ALL" },
-        // { "Desk Light Colour", "D4:AD:FC:BB:0B:72" },
+        {
+            "Change Light Colour", new[]
+            {
+                ("192.168.0.X", "H618F", "YOUR_STRIP_DEVICE_ID"),
+                ("192.168.0.Y", "H6008", "YOUR_BULB_DEVICE_ID"),
+            }
+        },
     };
 
-    // common colour names viewers can type instead of hex codes
-    static readonly Dictionary<string, (int r, int g, int b)> NamedColors = new Dictionary<string, (int, int, int)>(StringComparer.OrdinalIgnoreCase)
+    // controls how long the redeemed colour lasts before lights revert to their previous state.
+    // set to a positive number = seconds to wait before reverting (e.g. 300 = revert after 5 minutes)
+    // set to -1 = never revert, lights stay on the redeemed colour permanently
+    const int revertAfterSeconds = 900;
+
+    static readonly Dictionary<string, (int r, int g, int b)> BaseColors = new Dictionary<string, (int, int, int)>(StringComparer.OrdinalIgnoreCase)
     {
-        { "red", (255, 0, 0) },
-        { "green", (0, 255, 0) },
-        { "blue", (0, 0, 255) },
-        { "yellow", (255, 255, 0) },
-        { "purple", (128, 0, 128) },
-        { "pink", (255, 105, 180) },
-        { "orange", (255, 165, 0) },
-        { "white", (255, 255, 255) },
-        { "cyan", (0, 255, 255) },
+        { "red", (255, 0, 0) }, { "orange", (255, 165, 0) }, { "yellow", (255, 255, 0) },
+        { "green", (0, 128, 0) }, { "blue", (0, 0, 255) }, { "purple", (128, 0, 128) },
+        { "pink", (255, 105, 180) }, { "cyan", (0, 255, 255) }, { "brown", (139, 69, 19) },
+        { "grey", (128, 128, 128) }, { "gray", (128, 128, 128) },
+    };
+
+    static readonly Dictionary<string, (int r, int g, int b)> NamedShades = new Dictionary<string, (int, int, int)>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "white", (255, 255, 255) }, { "black", (0, 0, 0) }, { "lilac", (200, 162, 230) },
+        { "lavender", (230, 230, 250) }, { "violet", (238, 130, 238) }, { "indigo", (75, 0, 130) },
+        { "magenta", (255, 0, 255) }, { "teal", (0, 128, 128) }, { "turquoise", (64, 224, 208) },
+        { "mint", (189, 252, 201) }, { "gold", (255, 215, 0) }, { "silver", (192, 192, 192) },
+        { "beige", (245, 245, 220) }, { "coral", (255, 127, 80) }, { "salmon", (250, 128, 114) },
+        { "crimson", (220, 20, 60) }, { "maroon", (128, 0, 0) }, { "navy", (0, 0, 128) },
+        { "olive", (128, 128, 0) }, { "peach", (255, 218, 185) }, { "mauve", (224, 176, 255) },
+        { "rose", (255, 0, 127) }, { "amber", (255, 191, 0) }, { "aqua", (0, 255, 255) },
+    };
+
+    static readonly Dictionary<string, double> LightModifiers = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "light", 0.5 }, { "pale", 0.7 }, { "pastel", 0.6 },
+    };
+
+    static readonly Dictionary<string, double> DarkModifiers = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase)
+    {
+        { "dark", 0.5 }, { "deep", 0.4 },
     };
 
     public bool Execute()
     {
-        string rewardName = args["rewardName"].ToString();
-        string input = args["rewardUserInput"].ToString();
+        if (!CPH.TryGetArg("rewardName", out string rewardName))
+        {
+            CPH.LogWarn("rewardName not found in args");
+            return false;
+        }
+
+        if (!CPH.TryGetArg("rawInput", out string input))
+        {
+            CPH.LogWarn("rawInput not found in args");
+            return false;
+        }
+
+        CPH.TryGetArg("userName", out string userName);
+        if (string.IsNullOrEmpty(userName))
+            userName = "someone";
+
         var (r, g, b) = ParseColor(input);
 
-        if (!RedeemTargets.TryGetValue(rewardName, out string targetDeviceId))
+        if (!RedeemTargets.TryGetValue(rewardName, out var targets))
         {
             CPH.LogWarn($"No light mapped to redeem: {rewardName}");
             return false;
         }
 
-        var devices = DiscoverLights();
-        if (devices.Count == 0)
+        foreach (var (ip, sku, deviceId) in targets)
         {
-            CPH.LogWarn("No Govee lights found on network");
-            return false;
-        }
+            var previousState = GetCloudState(sku, deviceId);
+            CPH.LogInfo($"[{ip}] Previous state (via Cloud API) — isOn: {previousState.isOn}, colour: {previousState.r},{previousState.g},{previousState.b}");
 
-        if (targetDeviceId == "ALL")
-        {
-            foreach (var kvp in devices)
+            SendLanCommand(ip, BuildLanColorCommand(r, g, b));
+
+            if (revertAfterSeconds > 0)
             {
-                string ip = kvp.Value;
-                var previousColor = GetCurrentColor(ip);
-                SendCommand(ip, BuildColorCommand(r, g, b));
-
                 Task.Run(async () =>
                 {
                     await Task.Delay(revertAfterSeconds * 1000);
-                    SendCommand(ip, BuildColorCommand(previousColor.r, previousColor.g, previousColor.b));
+
+                    if (previousState.isOn)
+                        SendLanCommand(ip, BuildLanColorCommand(previousState.r, previousState.g, previousState.b));
+                    else
+                        SendLanCommand(ip, BuildLanPowerCommand(false));
                 });
             }
-            return true;
         }
 
-        string lightIp = targetDeviceId == null
-            ? devices.Values.First()
-            : devices.TryGetValue(targetDeviceId, out string ip2) ? ip2 : null;
-
-        if (lightIp == null)
-        {
-            CPH.LogWarn($"Target light {targetDeviceId} not found on network");
-            return false;
-        }
-
-        var previous = GetCurrentColor(lightIp);
-        SendCommand(lightIp, BuildColorCommand(r, g, b));
-
-        Task.Run(async () =>
-        {
-            await Task.Delay(revertAfterSeconds * 1000);
-            SendCommand(lightIp, BuildColorCommand(previous.r, previous.g, previous.b));
-        });
+        string announcement = $"The lights have been changed to {input}, thanks {userName}!";
+        try { CPH.SendMessage(announcement, false, true); } catch { CPH.LogWarn("Failed to send Twitch chat message"); }
+        try { CPH.SendYouTubeMessage(announcement); } catch { CPH.LogWarn("Failed to send YouTube chat message"); }
+        try { CPH.SendKickMessage(announcement, true, true); } catch { CPH.LogWarn("Failed to send Kick chat message"); }
 
         return true;
     }
 
-    // broadcasts a scan and collects every reply for discoveryWindowMs
-    // returns a map of deviceId -> ip
-    Dictionary<string, string> DiscoverLights()
+    // queries real current state via the Cloud API (reliable HTTP, unaffected by the local UDP reply issue)
+    (bool isOn, int r, int g, int b) GetCloudState(string sku, string deviceId)
     {
-        var found = new Dictionary<string, string>();
+        bool isOn = true;
+        int r = 255, g = 255, b = 255;
 
-        using var sender = new UdpClient();
-        sender.EnableBroadcast = true;
-        var scanMsg = new { msg = new { cmd = "scan", data = new { account_topic = "reserve" } } };
-        byte[] scanBytes = Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(scanMsg));
-        sender.Send(scanBytes, scanBytes.Length, multicastIp, discoveryPort);
-
-        using var listener = new UdpClient(listenPort);
-        listener.Client.ReceiveTimeout = discoveryWindowMs;
-
-        var deadline = DateTime.UtcNow.AddMilliseconds(discoveryWindowMs);
-        while (DateTime.UtcNow < deadline)
+        Task.Run(async () =>
         {
-            try
-            {
-                var remoteEp = new IPEndPoint(IPAddress.Any, 0);
-                byte[] response = listener.Receive(ref remoteEp);
-                var parsed = JObject.Parse(Encoding.UTF8.GetString(response));
-                string deviceId = parsed["msg"]["data"]["device"].ToString();
-                string ip = parsed["msg"]["data"]["ip"].ToString();
-                found[deviceId] = ip;
-            }
-            catch (SocketException)
-            {
-                break;
-            }
-        }
+            using var client = new HttpClient();
+            client.DefaultRequestHeaders.Add("Govee-API-Key", goveeApiKey);
 
-        return found;
+            var body = new { requestId = Guid.NewGuid().ToString(), payload = new { sku, device = deviceId } };
+            string json = Newtonsoft.Json.JsonConvert.SerializeObject(body);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            var response = await client.PostAsync("https://openapi.api.govee.com/router/api/v1/device/state", content);
+            string responseBody = await response.Content.ReadAsStringAsync();
+
+            CPH.LogInfo($"[{sku}] Cloud state response ({(int)response.StatusCode}): {responseBody}");
+
+            var parsed = JObject.Parse(responseBody);
+            var powerValue = parsed.SelectToken("payload.capabilities[?(@.instance == 'powerSwitch')].state.value");
+            if (powerValue != null)
+                isOn = (int)powerValue == 1;
+
+            var colorValue = parsed.SelectToken("payload.capabilities[?(@.instance == 'colorRgb')].state.value");
+            if (colorValue != null)
+            {
+                int rgb = (int)colorValue;
+                r = (rgb >> 16) & 0xFF;
+                g = (rgb >> 8) & 0xFF;
+                b = rgb & 0xFF;
+            }
+        }).Wait();
+
+        return (isOn, r, g, b);
     }
 
-    // asks the light for its current state and reads back the colour
-    (int r, int g, int b) GetCurrentColor(string ip)
+    string BuildLanColorCommand(int r, int g, int b)
     {
-        var statusMsg = new { msg = new { cmd = "devStatus", data = new { } } };
-        byte[] bytes = Encoding.UTF8.GetBytes(Newtonsoft.Json.JsonConvert.SerializeObject(statusMsg));
-
-        using var sender = new UdpClient();
-        sender.Send(bytes, bytes.Length, ip, controlPort);
-
-        using var listener = new UdpClient(listenPort);
-        listener.Client.ReceiveTimeout = 1000;
-
-        try
-        {
-            var remoteEp = new IPEndPoint(IPAddress.Any, 0);
-            byte[] response = listener.Receive(ref remoteEp);
-            var parsed = JObject.Parse(Encoding.UTF8.GetString(response));
-            var color = parsed["msg"]["data"]["color"];
-            return ((int)color["r"], (int)color["g"], (int)color["b"]);
-        }
-        catch (SocketException)
-        {
-            return (255, 255, 255); // fallback if the light doesn't respond in time
-        }
+        var payload = new { msg = new { cmd = "colorwc", data = new { color = new { r, g, b }, colorTemInKelvin = 0 } } };
+        return Newtonsoft.Json.JsonConvert.SerializeObject(payload);
     }
 
-    // converts a colour name (e.g. "red") or hex code (e.g. "FF0000") into RGB
+    string BuildLanPowerCommand(bool on)
+    {
+        var payload = new { msg = new { cmd = "turn", data = new { value = on ? 1 : 0 } } };
+        return Newtonsoft.Json.JsonConvert.SerializeObject(payload);
+    }
+
+    void SendLanCommand(string ip, string json)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        using var client = new UdpClient();
+        client.Send(bytes, bytes.Length, ip, controlPort);
+    }
+
     (int r, int g, int b) ParseColor(string input)
     {
-        input = input.Trim();
-        if (NamedColors.TryGetValue(input, out var named))
-            return named;
+        input = input.Trim().ToLowerInvariant();
+        if (NamedShades.TryGetValue(input, out var shade)) return shade;
+        if (BaseColors.TryGetValue(input, out var baseColor)) return baseColor;
+
+        var parts = input.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2)
+        {
+            string modifier = parts[0];
+            string colorName = parts[1];
+            if (BaseColors.TryGetValue(colorName, out var target))
+            {
+                if (LightModifiers.TryGetValue(modifier, out double lightAmount))
+                    return BlendTowards(target, (255, 255, 255), lightAmount);
+                if (DarkModifiers.TryGetValue(modifier, out double darkAmount))
+                    return BlendTowards(target, (0, 0, 0), darkAmount);
+            }
+        }
 
         string hex = input.TrimStart('#');
         if (hex.Length == 6)
@@ -176,19 +202,14 @@ public class CPHInline : CPHInlineBase
             return (r, g, b);
         }
 
-        return (255, 255, 255); // fallback: white if input isn't recognised
+        return (255, 255, 255);
     }
 
-    string BuildColorCommand(int r, int g, int b)
+    (int r, int g, int b) BlendTowards((int r, int g, int b) color, (int r, int g, int b) target, double amount)
     {
-        var payload = new { msg = new { cmd = "colorwc", data = new { color = new { r, g, b }, colorTemInKelvin = 0 } } };
-        return Newtonsoft.Json.JsonConvert.SerializeObject(payload);
-    }
-
-    void SendCommand(string ip, string json)
-    {
-        byte[] bytes = Encoding.UTF8.GetBytes(json);
-        using var client = new UdpClient();
-        client.Send(bytes, bytes.Length, ip, controlPort);
+        int r = (int)(color.r + (target.r - color.r) * amount);
+        int g = (int)(color.g + (target.g - color.g) * amount);
+        int b = (int)(color.b + (target.b - color.b) * amount);
+        return (r, g, b);
     }
 }

@@ -45,7 +45,7 @@ public class CPHInline
     private string obsScene, obsClipSource, obsTextSource, parentDomain, groupName, sceneOrGroup;
     private int fallbackSeconds, bufferSeconds, clipsToConsider, maxClipSeconds, noClipShowSeconds;
     private string shoutoutMessageTemplate, noClipMessageTemplate;
-    private bool sendMessageToTwitch, sendMessageToYouTube, sendMessageToKick;
+    private bool sendMessageToTwitch, alwaysSendTwitchMessage, sendMessageToYouTube, sendMessageToKick;
 
     private bool showClipVideo, enableClipGradientBorder;
 
@@ -89,6 +89,8 @@ public class CPHInline
         // We still attempt it for the Twitch-side shoutout card, but the chat message
         // below is what actually reaches all three platforms.
         bool nativeShoutoutSent = CPH.TwitchSendShoutoutByLogin(target);
+        string nativeState = nativeShoutoutSent ? "sent" : "not sent";
+        CPH.LogInfo($"[Shoutout] Native Twitch shoutout for {target}: {nativeState}");
 
         // No clips is a normal outcome (new channel, clips disabled) — the shoutout
         // still goes out, just without a video.
@@ -179,17 +181,21 @@ public class CPHInline
         // ------------------------------------------------------
         // 2b) CHAT SHOUTOUT MESSAGE
         //     Twitch's native /shoutout only exists on Twitch, so this message is
-        //     what actually reaches YouTube and Kick — sent there always, and sent
-        //     on Twitch too whenever the native shoutout can't fire (cooldown, or
-        //     shouting out yourself). %user% / %game% / %clip% get swapped for the
-        //     real values — %game% is whatever category they last had their channel
-        //     set to, %clip% is a link to the exact clip that just played.
+        //     what reaches YouTube and Kick — sent there every time. On Twitch,
+        //     alwaysSendTwitchMessage decides: true posts the message every time,
+        //     alongside Twitch's native shoutout card when that fires; false posts it
+        //     only when the native shoutout can't fire (cooldown, or shouting out
+        //     yourself), so you never get the card and the message together.
+        //     %user% / %game% / %clip% get swapped for the real values — %game% is
+        //     whatever category they last had their channel set to, %clip% is a link
+        //     to the exact clip that just played.
         //     noClipMessageTemplate is used instead when the user has no clips,
         //     so it has no %clip% to fill in.
         // ------------------------------------------------------
         shoutoutMessageTemplate = "Please check out %user%, last seen playing %game%, https://twitch.tv/%user% — check out this clip: %clip%";
         noClipMessageTemplate   = "Please check out %user%, last seen playing %game%, https://twitch.tv/%user%";
         sendMessageToTwitch     = true;
+        alwaysSendTwitchMessage = true;
         sendMessageToYouTube    = true;
         sendMessageToKick       = true;
 
@@ -319,12 +325,13 @@ public class CPHInline
 
     // Twitch's native /shoutout only posts on Twitch, so it never reaches YouTube
     // or Kick — this sends the actual chat message to whichever platforms are
-    // enabled. On Twitch specifically, it only sends if the native shoutout
-    // couldn't fire (cooldown, or shouting out yourself), so you don't get both
-    // the native card AND a duplicate text message there.
+    // enabled. On Twitch it sends every time when alwaysSendTwitchMessage is on;
+    // otherwise only when the native shoutout couldn't fire (cooldown, or
+    // shouting out yourself), so the native card and the text message never
+    // both appear there.
     private void BroadcastToAllPlatforms(string message, bool nativeShoutoutSent)
     {
-        if (sendMessageToTwitch && !nativeShoutoutSent)
+        if (sendMessageToTwitch && (alwaysSendTwitchMessage || !nativeShoutoutSent))
             CPH.SendMessage(message);
 
         if (sendMessageToYouTube)

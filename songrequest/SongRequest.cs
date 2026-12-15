@@ -16,6 +16,13 @@ public class CPHInline
     private const string QueueCommand  = "!queue";      // everyone
     private const string RemoveCommand = "!remove";     // everyone: own requests only, mods can remove any
     private const string HelpCommand   = "!src";        // everyone: explains how song requests work
+    private const string NextCommand     = "!next";     // mods: same as !skip
+    private const string PreviousCommand = "!previous"; // mods: replays the last song
+    private const string RestartCommand  = "!restart";  // mods: current song from the start
+
+    // Commands only the broadcaster and mods can use (checked here as well as in Streamer.bot)
+    private static readonly string[] ModCommands =
+        { SkipCommand, NextCommand, PreviousCommand, RestartCommand, ClearCommand, PauseCommand, ResumeCommand };
     private const string WsSource     = "songrequest";  // tag the OBS page listens for
 
     // Subs, VIPs, mods and the broadcaster can use !sr directly. Everyone else on Twitch uses the channel points reward.
@@ -25,7 +32,7 @@ public class CPHInline
     private const string RewardName = "Song Request"; // only used in the chat reply below
 
     // Song length limit. The broadcaster skips it; everyone else is refused with a chat message.
-    private const int  MaxDurationSec           = 600;   // 600 = 10 minutes, 0 = no limit
+    private const int  MaxDurationSec           = 300;   // 600 = 10 minutes, 0 = no limit
     private const bool BroadcasterBypassesLimit = true;
 
     // !queue reply size. YouTube chat cuts messages at 200 characters, so keep these small.
@@ -35,6 +42,7 @@ public class CPHInline
     // The player page keeps these up to date so !queue and !remove know what's queued
     private const string QueueVar   = "songRequestQueue";
     private const string CurrentVar = "songRequestCurrent";
+    private const string HistoryVar = "songRequestHistoryCount";
 
     private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 
@@ -53,6 +61,7 @@ public class CPHInline
         {
             CPH.SetGlobalVar(QueueVar, GetArg("srQueue"), false);
             CPH.SetGlobalVar(CurrentVar, GetArg("srCurrent"), false);
+            CPH.SetGlobalVar(HistoryVar, GetArg("srHistoryCount"), false);
             return true;
         }
 
@@ -63,7 +72,14 @@ public class CPHInline
         if (CPH.TryGetArg("rewardId", out string rewardId) && !string.IsNullOrEmpty(rewardId))
             return HandleRedeem(user, input, rewardId);
 
-        switch (GetArg("command").ToLowerInvariant())
+        string command = GetArg("command").ToLowerInvariant();
+        if (Array.IndexOf(ModCommands, command) >= 0 && !IsMod())
+        {
+            Reply($"@{user} {command} is for mods only.");
+            return false;
+        }
+
+        switch (command)
         {
             case SrCommand:
                 if (!CanUseSrCommand())
@@ -73,8 +89,22 @@ public class CPHInline
                 }
                 return HandleRequest(user, input);
             case SkipCommand:
+            case NextCommand:
                 Broadcast(new JObject { ["cmd"] = "skip" });
                 Reply("Song skipped.");
+                return true;
+            case PreviousCommand:
+                if (!int.TryParse(CPH.GetGlobalVar<string>(HistoryVar, false), out int played) || played < 1)
+                {
+                    Reply($"@{user} there's no previous song to go back to.");
+                    return false;
+                }
+                Broadcast(new JObject { ["cmd"] = "previous" });
+                Reply("Playing the previous song.");
+                return true;
+            case RestartCommand:
+                Broadcast(new JObject { ["cmd"] = "restart" });
+                Reply("Restarting the song.");
                 return true;
             case ClearCommand:
                 Broadcast(new JObject { ["cmd"] = "clear" });
@@ -113,7 +143,7 @@ public class CPHInline
         else
             lines.Add($"Song requests: subs, VIPs and mods type !sr followed by a YouTube link. Everyone else, redeem the \"{RewardName}\" channel points reward and paste the link.{limit}");
         lines.Add("!queue shows what's playing and up next. !remove <number> takes out your own request (use the number from !queue).");
-        lines.Add("Mods: !skip, !pause, !resume, !clearsongs");
+        lines.Add("Mods: !next, !previous, !restart, !pause, !resume, !clearsongs");
 
         // Twitch and Kick allow long messages, YouTube cuts at 200 characters
         int maxLength = source == "youtube" ? 200 : 500;
