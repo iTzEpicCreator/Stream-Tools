@@ -6,9 +6,14 @@ using System;
 public class CPHInline
 {
     // ===== CONFIG =====
-    // Reward names must match the Twitch rewards (case doesn't matter)
-    private const string BadgeRewardName    = "Epic Badge";
-    private const string PrestigeRewardName = "Epic Prestige Badge";
+    // Branding: the names chat sees in every message. Change these to your own.
+    private const string BadgeName         = "Epic Badge";          // the everyday badge ("s" is added for more than one)
+    private const string PrestigeName      = "Epic Prestige Badge"; // the badge one viewer holds at a time
+    private const string PrestigeShortName = "Prestige Badge";      // shorter name used in counts, e.g. "their 3rd Prestige Badge"
+
+    // Reward names must match the Twitch rewards (case doesn't matter). Same as the names above unless you change them here.
+    private const string BadgeRewardName    = BadgeName;
+    private const string PrestigeRewardName = PrestigeName;
 
     // Chat output
     private const bool   SendAsBot              = true;     // false = send as broadcaster
@@ -54,8 +59,8 @@ public class CPHInline
         int total = IncrementGlobal(VarBadgeTotal);
 
         string msg = mine == 1
-            ? $"✨ @{user} just claimed their first Epic Badge! Great to have you here 💜 ({total} Epic Badges claimed overall)"
-            : $"✨ @{user} has claimed their {Ordinal(mine)} Epic Badge! Great to see you again 💜 ({total} Epic Badges claimed overall)";
+            ? $"✨ @{user} just claimed their first {BadgeName}! Great to have you here 💜 ({total} {BadgeName}s claimed overall)"
+            : $"✨ @{user} has claimed their {Ordinal(mine)} {BadgeName}! Great to see you again 💜 ({total} {BadgeName}s claimed overall)";
 
         Say(msg);
     }
@@ -80,7 +85,7 @@ public class CPHInline
         CPH.SetGlobalVar(VarStreak, streak, true);
 
         bool   newRecord = UpdateBestStreak(streak, user);
-        string counts    = $"That's their {Ordinal(mine)} Prestige Badge ({total} claimed overall).";
+        string counts    = $"That's their {Ordinal(mine)} {PrestigeShortName} ({total} claimed overall).";
         string thanks    = "Thank you for the support 💜";
         string challenge = "Can anyone take it off them next? 👀";
         string msg;
@@ -88,15 +93,15 @@ public class CPHInline
         if (sameHolder)
         {
             string record = newRecord ? " NEW STREAK RECORD! 🔥" : "";
-            msg = $"👑 @{user} has claimed the Epic Prestige Badge {streak} times in a row!{record} {thanks} {counts} {challenge}";
+            msg = $"👑 @{user} has claimed the {PrestigeName} {streak} times in a row!{record} {thanks} {counts} {challenge}";
         }
         else if (!string.IsNullOrEmpty(prevName) && prevStreak > 1)
         {
-            msg = $"👑 @{user} has taken the Epic Prestige Badge from @{prevName}, ending their {prevStreak} in a row streak! {thanks} {counts} {challenge}";
+            msg = $"👑 @{user} has taken the {PrestigeName} from @{prevName}, ending their {prevStreak} in a row streak! {thanks} {counts} {challenge}";
         }
         else
         {
-            msg = $"👑 @{user} has claimed the Epic Prestige Badge! {thanks} {counts} {challenge}";
+            msg = $"👑 @{user} has claimed the {PrestigeName}! {thanks} {counts} {challenge}";
         }
 
         SayPrestige(msg);
@@ -124,10 +129,10 @@ public class CPHInline
         string bestName   = CPH.GetGlobalVar<string>(VarBestStreakName, true);
 
         string holderText = string.IsNullOrEmpty(holder)
-            ? "Nobody holds the Prestige Badge yet."
+            ? $"Nobody holds the {PrestigeShortName} yet."
             : $"Current Prestige holder: @{holder} ({streak} in a row). Record: {best} by @{bestName}.";
 
-        Say($"@{user} you have {badges} Epic Badges and {prestige} Prestige Badges. {holderText}");
+        Say($"@{user} you have {badges} {BadgeName}s and {prestige} {PrestigeShortName}s. {holderText}");
     }
 
     // ===== HELPERS =====

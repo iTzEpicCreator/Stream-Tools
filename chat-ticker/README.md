@@ -50,6 +50,8 @@ Colours, size, speed and filters are in the `SETTINGS` block at the top of the `
 | `idleText`, `idleAfter` | `?idle=`, `?idleafter=` | none, `60` | A message to scroll after this many seconds of quiet |
 | `testMode` | `?test=1` | off | Sample messages |
 
+**Branding:** the `ignoreUsers` list includes iTzTerryEpic's own bot accounts (`ITZTE_BOT`, `iTzTerryEpicVods`); swap them for yours. The sample messages in test mode also use iTzTerryEpic's name. They only show with `?test=1`, so leave them or reword them.
+
 ## Troubleshooting
 - **Nothing scrolls:** add `?test=1`. If samples scroll, the page works and the problem is the connection. Check the Streamer.bot WebSocket server is running on port 8090.
 - **No TikTok messages:** TikFinity must be open and connected to your live.

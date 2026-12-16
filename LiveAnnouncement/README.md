@@ -33,6 +33,8 @@ At the top of the file, under `CONFIG` ([how to edit](../README.md#make-it-your-
 | `CooldownMinutes` | `30` | Stops a second post if your stream drops and reconnects. 0 = always post. |
 | `TwitchMaxLength`, `KickMaxLength`, `YouTubeMaxLength` | 500, 500, 200 | Longer messages are shortened to fit each chat |
 
+**Branding:** `DisplayName` is set to iTzTerryEpic; change it to your channel name. Change `FallbackGame` too if "something Epic" doesn't suit your channel.
+
 **Where the title and game come from:** Kick gives both. Twitch gives the game, and the title comes from your Twitch channel info. YouTube gives the title, and the game comes from your Twitch category.
 
 ## Troubleshooting

@@ -159,6 +159,12 @@ Amounts accept numbers, `all`, `half` and `2k` style.
 
 ## Settings
 
+**Branding:** Epic Aura is iTzTerryEpic's branding. To make it yours:
+- In the `BRANDING` block at the top of the code, set `CurrencyName` (e.g. `Epic Aura`), `StreamerName` (what chat calls you, e.g. `Terry`) and `CommunityName` (e.g. `Epicness fam`). Every chat message uses them. In the welcome and `!epicaura` lines, `{currency}`, `{streamer}` and `{community}` are filled in from these.
+- Point `HelpUrl` at your own viewer guide, or set it to `""`. By default `!aurahelp` links to iTzTerryEpic's guide.
+- Command names such as `!epicaura` and `!aura` are under `CONFIG: COMMANDS`. If you rename one, change the Streamer.bot command to match.
+- The data folder stays `data\EpicAura`. Viewers never see it.
+
 Everything adjustable is in the CONFIG blocks at the top of the code: currency name, earn rate, sub multiplier, game odds and cooldowns, ring and fight settings, legend list, welcome messages (`PromoLines`), `HelpUrl`, giveaway rules (`GiveawayAutoDraw`, `GiveawayReminderSec`, `SubBonusEntries`, `VipBonusEntries`, `ActiveWindowDays`), cross-platform duplicate filtering (`IgnoreCrossPlatformDuplicates`, `DuplicateWindowSec`), command names and all the chat lines. Compile again after any change ([how to edit](../README.md#make-it-your-own)).
 
 ## Notes

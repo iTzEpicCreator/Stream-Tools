@@ -26,6 +26,8 @@ source stays visible. No bot, no server, no automation tool required.
 
 Open `BrbClipReel.html` in a text editor and edit the `CONFIG` object near the top of the `<script>` section ([how to edit](../README.md#make-it-your-own)). Every setting also has a comment in the file.
 
+**Branding:** `channelLogin` is set to iTzTerryEpic's channel. Change it to your own Twitch login, or the reel plays iTzTerryEpic's clips.
+
 **Clips**
 
 | Setting | Default | What it does |

@@ -63,5 +63,7 @@ Every tool has its settings grouped together, so you can change colours, sizes, 
 
 Colours are hex codes like `#9146FF`. Search "colour picker" in your browser to find the code for any colour.
 
+**Branding:** these tools were made for iTzTerryEpic's stream, so names like Epic Aura, Epic Badge and "Epicness fam" are that channel's branding. If you use them on your own channel, swap in your own names and wording. Where a tool has branding, the names are grouped together at the top of the file, and that tool's guide says which settings to change.
+
 ### Chat length
 YouTube live chat cuts messages at 200 characters. The scripts keep their own replies short; keep any message text you change under 200 characters too.

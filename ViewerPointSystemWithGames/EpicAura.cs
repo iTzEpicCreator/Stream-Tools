@@ -18,10 +18,16 @@ using Newtonsoft.Json;
 public class CPHInline
 {
     // ============================================================
-    // CONFIG: CURRENCY AND EARNING
+    // CONFIG: BRANDING (change these to your own names; every chat message uses them)
     // ============================================================
 
-    private const string CurrencyName = "Epic Aura";
+    private const string CurrencyName = "Epic Aura";        // your currency's name, used in every message and as {currency}
+    private const string StreamerName = "Terry";            // what chat calls you, used as {streamer}
+    private const string CommunityName = "Epicness fam";    // your community's name, used as {community}
+
+    // ============================================================
+    // CONFIG: CURRENCY AND EARNING
+    // ============================================================
 
     private const double AuraPerMinute = 5.0;     // 300 per hour, similar to Twitch channel points
     private const double SubMultiplier = 1.5;     // Twitch subs, YouTube members, Kick subs
@@ -211,13 +217,14 @@ public class CPHInline
     private const double PromoLiveWindowMin = 15;   // timer only posts if viewers were seen this recently (so never offline)
     private const double HelpCooldownSec = 30;      // per platform, stops !aurahelp spam
     // !epicaura hype message. One line is picked at random each time. Keep each under 200 characters (YouTube limit).
+    // In these lines and PromoLines, {currency}, {streamer} and {community} are filled in from BRANDING above.
     private const double EpicAuraCooldownSec = 30;   // per platform, mods and owner skip it
     private static readonly string[] EpicAuraLines =
     {
-        "Epic Aura is our own currency across Twitch, YouTube and Kick! Earn it just by hanging out, then spend it on Apex inspired chat games like !fight and !ring. Type !aurahelp to dive in!",
-        "Welcome to Epic Aura! Stack it up just by watching, then take a 1v3 with !fight, drop into a !ring battle royale or win giveaways. Check your balance with !aura!",
-        "Epic Aura = free points for chilling here! Duel your mates, bet on Terry's matches and fight to be crowned Apex Champion in !ring. !aura for your balance, !aurahelp for more!",
-        "This chat runs on Epic Aura! You're earning it right now just by being here. Spend it on !fight, !ring, !duel, giveaways and more. Type !aurahelp to get started!"
+        "{currency} is our own currency across Twitch, YouTube and Kick! Earn it just by hanging out, then spend it on Apex inspired chat games like !fight and !ring. Type !aurahelp to dive in!",
+        "Welcome to {currency}! Stack it up just by watching, then take a 1v3 with !fight, drop into a !ring battle royale or win giveaways. Check your balance with !aura!",
+        "{currency} = free points for chilling here! Duel your mates, bet on {streamer}'s matches and fight to be crowned Apex Champion in !ring. !aura for your balance, !aurahelp for more!",
+        "This chat runs on {currency}! You're earning it right now just by being here. Spend it on !fight, !ring, !duel, giveaways and more. Type !aurahelp to get started!"
     };
 
     private const string HelpUrl = "https://itzepiccreator.github.io/epic-aura/index.html";   // paste your viewer guide share link here, sent as a second message after !aurahelp. "" turns it off
@@ -225,12 +232,12 @@ public class CPHInline
     // Rotates in order. Keep each under 200 characters (YouTube limit).
     private static readonly string[] PromoLines =
     {
-        "Welcome in! You earn Epic Aura just by hanging out here. Check yours with !aura and see who's flexing with !auratop.",
-        "Got Epic Aura burning a hole in your pocket? Try !fight wraith 1v2 300, !gamble 200, !duel <name> 100 or start a battle royale with !ring 500.",
-        "Watching on more than one platform? Link them with !link <platform> <name> and all your Epic Aura stacks in one wallet.",
-        "Epic Aura gets you into giveaways (!enter), predictions (!bet) and community goals (!contribute). The longer you hang out, the more you can do.",
-        "New here? Welcome to the Epicness fam! Say hi in chat, stack some Epic Aura and type !aurahelp to see every command.",
-        "Subs and members earn 1.5x Epic Aura. Keep an eye out for drops too, first to !claim wins. Feeling generous? !give <name> <amount>."
+        "Welcome in! You earn {currency} just by hanging out here. Check yours with !aura and see who's flexing with !auratop.",
+        "Got {currency} burning a hole in your pocket? Try !fight wraith 1v2 300, !gamble 200, !duel <name> 100 or start a battle royale with !ring 500.",
+        "Watching on more than one platform? Link them with !link <platform> <name> and all your {currency} stacks in one wallet.",
+        "{currency} gets you into giveaways (!enter), predictions (!bet) and community goals (!contribute). The longer you hang out, the more you can do.",
+        "New here? Welcome to the {community}! Say hi in chat, stack some {currency} and type !aurahelp to see every command.",
+        "Subs and members earn 1.5x {currency}. Keep an eye out for drops too, first to !claim wins. Feeling generous? !give <name> <amount>."
     };
 
     // ============================================================
@@ -653,7 +660,7 @@ public class CPHInline
     {
         int n;
         if (c.Parts.Length > 0 && int.TryParse(c.Parts[0], out n) && n >= 1 && n <= PromoLines.Length)
-            Announce(PromoLines[n - 1]);
+            Announce(Brand(PromoLines[n - 1]));
         else
             Announce(NextPromo());
     }
@@ -661,7 +668,7 @@ public class CPHInline
     // Base lines plus live event reminders when a giveaway or goal is running
     private string NextPromo()
     {
-        var pool = new List<string>(PromoLines);
+        var pool = PromoLines.Select(Brand).ToList();
         if (store.Giveaway != null && store.Giveaway.Open) pool.Add("Giveaway running! " + GiveawayStatus(store.Giveaway));
         if (store.Goal != null) pool.Add("Community goal! " + GoalStatus(store.Goal));
 
@@ -678,7 +685,7 @@ public class CPHInline
         if (!c.Admin && epicAuraCooldowns.TryGetValue(c.Platform, out until) && until > now) return;
         epicAuraCooldowns[c.Platform] = now.AddSeconds(EpicAuraCooldownSec);
 
-        Reply(c.Platform, Pick(EpicAuraLines));
+        Reply(c.Platform, Brand(Pick(EpicAuraLines)));
         if (HelpUrl != "") Reply(c.Platform, "Full guide: " + HelpUrl);
     }
 
@@ -1304,6 +1311,12 @@ public class CPHInline
 
     private static string Pick(string[] options) { return options[Rng.Next(options.Length)]; }
 
+    // Fills {currency}, {streamer} and {community} in a message from the BRANDING settings
+    private static string Brand(string text)
+    {
+        return text.Replace("{currency}", CurrencyName).Replace("{streamer}", StreamerName).Replace("{community}", CommunityName);
+    }
+
     // ============================================================
     // RING (battle royale)
     // !ring 500 wraith   starts a lobby (legend optional, random if left out)
@@ -1495,7 +1508,7 @@ public class CPHInline
         var g = store.Giveaway;
         bool canRun = c.Owner || (c.Admin && ModsCanRunGiveaways);
 
-        // Owner only: saves the entry list to a file for Terry, nothing is posted in chat
+        // Owner only: saves the entry list to a file for you, nothing is posted in chat
         if (c.Owner && (sub == "entries" || sub == "list")) { ShowEntries(c, g); return; }
 
         if (c.Admin && !canRun && sub != "") { Say(c, "giveaways are owner only for now."); return; }
@@ -1652,7 +1665,7 @@ public class CPHInline
     {
         var rows = store.Wallets.Values.OrderByDescending(w => w.Aura).ThenByDescending(w => w.Lifetime).ToList();
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("Rank,Name,Platforms,Epic Aura,Earned from watching,Fight wins,Fight losses,Best streak,Apex Champion wins,Duels won,Heist escapes,Biggest win");
+        sb.AppendLine("Rank,Name,Platforms," + CurrencyName + ",Earned from watching,Fight wins,Fight losses,Best streak,Apex Champion wins,Duels won,Heist escapes,Biggest win");
 
         int rank = 0;
         foreach (var w in rows)

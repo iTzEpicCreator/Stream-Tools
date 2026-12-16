@@ -29,10 +29,14 @@ At the top of the file, under `CONFIG` ([how to edit](../README.md#make-it-your-
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `BadgeRewardName`, `PrestigeRewardName` | `Epic Badge`, `Epic Prestige Badge` | Must match your reward names (capitals don't matter) |
+| `BadgeName` | `Epic Badge` | The everyday badge's name in every chat message. An "s" is added for more than one. |
+| `PrestigeName`, `PrestigeShortName` | `Epic Prestige Badge`, `Prestige Badge` | The Prestige badge's full name, and the shorter name used in counts |
+| `BadgeRewardName`, `PrestigeRewardName` | same as `BadgeName`, `PrestigeName` | Must match your reward names (capitals don't matter). Only change these if your rewards are named differently from the names above. |
 | `SendAsBot` | `true` | Post as the bot account. `false` = as you. |
 | `PrestigeAsAnnouncement` | `true` | Prestige messages as a Twitch announcement. Falls back to a normal message if the bot isn't a mod. |
 | `AnnouncementColour` | `purple` | `blue`, `green`, `orange`, `purple` or `primary` |
+
+**Branding:** "Epic Badge" and "Epic Prestige Badge" are iTzTerryEpic's branding. Set `BadgeName`, `PrestigeName` and `PrestigeShortName` to your own, and every chat message uses them. Name your Twitch rewards the same.
 
 The chat messages themselves are in `HandleBadge` and `HandlePrestige` further down. Change the wording inside the quotes, but leave anything in `{ }` (like `{user}` or `{total}`) as it is, since those are filled in. Keep messages under 500 characters (Twitch's limit).
 
@@ -40,6 +44,8 @@ The chat messages themselves are in `HandleBadge` and `HandlePrestige` further d
 Everything is saved in persisted Streamer.bot variables, so counts survive restarts:
 - Per viewer (**Variables > User Variables**): `epicBadgeCount`, `epicPrestigeCount`.
 - Overall (**Variables > Global Variables**): `epicBadgeTotal`, `epicPrestigeTotal`, the holder `epicPrestigeHolderId` / `epicPrestigeHolderName`, `epicPrestigeStreak`, and the record `epicPrestigeBestStreak` / `epicPrestigeBestStreakName`.
+
+These names start with `epic` whatever you call your badges. Viewers never see them, and renaming them would lose the counts.
 
 To fix a count or start a new season, edit or delete these variables. Do that while no one is redeeming.
 
