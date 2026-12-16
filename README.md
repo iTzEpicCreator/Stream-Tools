@@ -4,15 +4,15 @@ Streamer.bot actions and OBS / TikTok LIVE Studio overlays used on stream. Each 
 
 | Tool | What it does | Platforms | Guide |
 | --- | --- | --- | --- |
-| **Epic Aura** ([ViewerPointSystemWithGames](ViewerPointSystemWithGames)) | Points currency with giveaways, predictions, community goals and chat games. The viewer and mod pages are in the [epic-aura](https://github.com/iTzEpicCreator/epic-aura) repo. | Twitch, YouTube, Kick | [Setup](ViewerPointSystemWithGames/README.md) |
-| **Song Request** ([songrequest](songrequest)) | YouTube song requests by command or channel points, with a queue, mod controls and a now-playing card. | Twitch, YouTube, Kick | [Setup](songrequest/README.md) |
-| **Clip Shoutout** ([Shoutout](Shoutout)) | `!so` and raid shoutouts that play a random clip of the channel in OBS, with an overlay card. | Twitch clips, message on all three | [Setup](Shoutout/README.md) |
-| **BRB Clip Reel** ([BRB](BRB)) | Plays your Twitch clips in shuffled order on your Be Right Back scene. | Twitch | [Setup](BRB/README.md) |
-| **Chat Ticker** ([chat-ticker](chat-ticker)) | One scrolling line of chat from every platform, for OBS or TikTok LIVE Studio. | Twitch, YouTube, Kick, TikTok | [Setup](chat-ticker/README.md) |
-| **Chat Dock** ([Chat](Chat)) | Puts any chat widget in an OBS dock. | Any | [Setup](Chat/README.md) |
-| **Lights** ([Lights](Lights)) | Govee light redeems: change colour, Rave Time, and lights that react to your voice. | Twitch | [Setup](Lights/README.md) |
-| **Epic Badge** ([EpicBadge](EpicBadge)) | Counts badge redeems per viewer and tracks who holds the Prestige Badge. | Twitch | [Setup](EpicBadge/README.md) |
-| **Live Announcement** ([LiveAnnouncement](LiveAnnouncement)) | Posts "now live" with your title and game in each platform's chat when it goes live. | Twitch, YouTube, Kick | [Setup](LiveAnnouncement/README.md) |
+| **Epic Aura** ([ViewerPointSystemWithGames](ViewerPointSystemWithGames)) | A loyalty points currency viewers earn by watching, shared across Twitch, YouTube and Kick (a platform's built-in points only work on that platform). Spend it on giveaways, predictions, community goals and chat games. The viewer and mod pages are in the [epic-aura](https://github.com/iTzEpicCreator/epic-aura) repo. | Twitch, YouTube, Kick | [Setup](ViewerPointSystemWithGames/README.md) |
+| **Song Request** ([songrequest](songrequest)) | Viewers request YouTube songs by command or channel points, from all three platforms into one queue, instead of a chat bot's media request. Your own player page, a now-playing card and mod controls. | Twitch, YouTube, Kick | [Setup](songrequest/README.md) |
+| **Clip Shoutout** ([Shoutout](Shoutout)) | `!so` and raid shoutouts that go beyond a chat message: Twitch's native shoutout, plus a random clip of their channel playing in OBS with a name card. | Twitch clips, message on all three | [Setup](Shoutout/README.md) |
+| **BRB Clip Reel** ([BRB](BRB)) | Your Be Right Back scene plays your own Twitch clips, shuffled, instead of a still image or loop. | Twitch | [Setup](BRB/README.md) |
+| **Chat Ticker** ([chat-ticker](chat-ticker)) | Chat from every platform as one scrolling line instead of a chat box, made for vertical streams. Works in OBS or TikTok LIVE Studio. | Twitch, YouTube, Kick, TikTok | [Setup](chat-ticker/README.md) |
+| **Chat Dock** ([Chat](Chat)) | Read chat in a dock inside OBS instead of pop-out browser windows. Works with any chat widget. | Any | [Setup](Chat/README.md) |
+| **Lights** ([Lights](Lights)) | Light redeems for Govee lights: viewers change the colour, start Rave Time, or make the lights pulse with your voice. Talks to the lights directly and puts them back afterwards. | Twitch | [Setup](Lights/README.md) |
+| **Epic Badge** ([EpicBadge](EpicBadge)) | A check-in redeem that keeps count: each viewer's total and the channel's, celebrated in chat, plus a Prestige Badge only one viewer can hold at a time. | Twitch | [Setup](EpicBadge/README.md) |
+| **Live Announcement** ([LiveAnnouncement](LiveAnnouncement)) | A "now live" message with your title and game in each platform's chat, from one action, with no repeat if your stream reconnects. | Twitch, YouTube, Kick | [Setup](LiveAnnouncement/README.md) |
 
 ## Before you start
 
