@@ -1,5 +1,9 @@
 # Epic Badge
 
+**What it is:** a check-in redeem, a cheap channel point reward viewers click to say "I'm here". A lot of streamers have one. Usually it just shows up in an event list (Streamer.bot, StreamElements or similar event tools), and streamers use it as a reminder to thank everyone at the end of stream, or feed it into an end-credits screen.
+
+**What this version adds:** it keeps count. Every redeem adds to that viewer's total and the channel's total, and chat celebrates it. There's also a second, pricier Prestige badge that only one viewer can hold at a time. The counts are saved in Streamer.bot variables ([Counts and resets](#counts-and-resets)), so a credits screen or other overlay can read them too.
+
 Two channel point rewards that viewers collect:
 
 - **Epic Badge:** each redeem adds to the viewer's count, and chat celebrates it, e.g. "✨ @name has claimed their 5th Epic Badge! (120 Epic Badges claimed overall)".

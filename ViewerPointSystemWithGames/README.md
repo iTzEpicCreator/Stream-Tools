@@ -1,6 +1,10 @@
 # Epic Aura - Streamer.bot Points System
 
-A cross-platform points currency for Twitch, YouTube and Kick, with giveaways, predictions, community goals, a timed welcome message and Apex Legends themed chat games. One action, one command, one timer, one C# file. Needs no extra references.
+**What it is:** a loyalty points system gives viewers a channel currency for watching, which they spend on games, giveaways and other perks. Some streaming platforms have this built in (Twitch's channel points, for example), but built-in points only work on their own platform, so viewers watching somewhere else miss out. Chat bots like StreamElements add their own points too.
+
+**What this version adds:** viewers on Twitch, YouTube and Kick all earn and spend the same currency and play the same games.
+
+It comes with giveaways, predictions, community goals, a timed welcome message and Apex Legends themed chat games. One action, one command, one timer, one C# file. Needs no extra references.
 
 For viewers: share the [Epic Aura viewer guide](https://itzepiccreator.github.io/epic-aura/). It explains how to earn and spend Epic Aura without any setup details, and it's the link `!aurahelp` sends in chat (`HelpUrl` in the code; point it at your own page if you host one). The same guide as Markdown is [`Viewer_guide.md`](https://github.com/iTzEpicCreator/epic-aura/blob/main/Viewer_guide.md), and mods have their own [mod guide](https://itzepiccreator.github.io/epic-aura/Mods.html).
 

@@ -1,5 +1,9 @@
 # Clip Shoutout
 
+**What it is:** a shoutout is when you point your viewers to another streamer, usually after they raid you or when a friend turns up in chat. Most chat bots have a `!so` command that posts a "go follow them" message, and Twitch has its own Shoutout button.
+
+**What this version adds:** as well as Twitch's shoutout, it plays one of their clips on screen with a name card, so viewers see what the channel is like before they click. The message also goes to YouTube and Kick chat.
+
 `!so <name>` (or an incoming raid) shouts someone out:
 
 1. Sends Twitch's native shoutout. If Twitch's cooldown blocks it, or you shout yourself out, it posts a chat message instead.

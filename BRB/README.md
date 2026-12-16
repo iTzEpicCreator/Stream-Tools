@@ -1,5 +1,9 @@
 # BRB Clip Reel
 
+**What it is:** a BRB (Be Right Back) scene is what viewers see while you step away. Most streamers show a still image, a looping animation or a countdown.
+
+**What this version adds:** it plays your own Twitch clips, full length and shuffled, so the stream keeps going with your best moments while you're away. It works through all your clips before repeating any.
+
 A standalone OBS Browser Source that plays clips from a Twitch channel in
 a shuffled order — full length, one after another — for as long as the
 source stays visible. No bot, no server, no automation tool required.

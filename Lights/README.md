@@ -1,5 +1,9 @@
 # Lights (Govee)
 
+**What it is:** light redeems let viewers change the colour of the lights in your room with channel points. They're popular because viewers see the change happen live on camera. Streamers usually set them up through a third-party integration or app.
+
+**What this version adds:** these scripts talk to the lights straight over your home network, so they react quickly, and they put your lights back to how they were afterwards. Along with the colour change there's a timed party mode, and a mode where the lights pulse with your voice.
+
 Channel point redeems that control Govee lights on your network.
 
 > **Govee only.** These scripts talk to Govee lights directly, using Govee's own LAN protocol and cloud API. They don't work with other brands (Philips Hue, Nanoleaf, LIFX, Elgato and so on). The same ideas could work with other smart lights, but each brand controls its lights differently, so it would take a lot of rewriting. This code doesn't support that.

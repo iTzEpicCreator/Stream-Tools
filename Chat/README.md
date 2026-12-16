@@ -1,5 +1,9 @@
 # Chat Dock
 
+**What it is:** streamers need to read chat while they're live. The usual way is each platform's pop-out chat in a browser window, or a multi-platform chat widget open in a browser, which means switching away from OBS.
+
+**What this version adds:** OBS can show web pages as docks, panels inside the OBS window. This is a small helper for that.
+
 `chat-dock.html` puts any chat widget in an OBS dock. You can then read chat from every platform inside OBS, next to your scenes, without a browser window open.
 
 It's a frame with a dark background. You give it the widget's address and it shows that page.

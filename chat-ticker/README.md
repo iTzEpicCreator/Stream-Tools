@@ -1,5 +1,9 @@
 # Chat Ticker
 
+**What it is:** most streamers show chat on screen with a chat box overlay, a column of messages in a corner. On a vertical stream (TikTok, YouTube Shorts) that box covers a big part of a narrow screen.
+
+**What this version adds:** chat becomes one line that scrolls across like a news ticker, with every platform you stream to mixed in, TikTok included.
+
 A single line of chat that scrolls across the screen, with messages from Twitch, YouTube, Kick and TikTok mixed together. Each message gets a small platform tag. Made for vertical streams, where a full chat box takes up too much room. It works as an OBS browser source or in TikTok LIVE Studio.
 
 **Platforms:** Twitch, YouTube and Kick come through Streamer.bot. TikTok comes from the TikFinity desktop app (optional).

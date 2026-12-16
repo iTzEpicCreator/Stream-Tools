@@ -1,5 +1,9 @@
 # Live Announcement
 
+**What it is:** a live announcement is a "we're live" message posted in chat the moment the stream starts, so people already in chat, and anyone scrolling back, know what's on. Most chat bots offer one, usually for a single platform.
+
+**What this version adds:** one action covers Twitch, YouTube and Kick. Each chat gets its own message with your title and game, cut to fit that platform's length limit, and it won't post twice if your stream drops and reconnects.
+
 When you go live, posts a message in that platform's chat with your title and game, e.g. "iTzTerryEpic is now live! Streaming Apex Legends: Ranked grind". It replaces the StreamElements Live Announcement module.
 
 **Platforms:** Twitch, Kick and YouTube. Each platform gets the message in its own chat, when that platform goes live. On YouTube, horizontal and vertical broadcasts each get their own post.

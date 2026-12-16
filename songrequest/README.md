@@ -1,5 +1,9 @@
 # Song Request
 
+**What it is:** song requests let viewers pick the music. They paste a YouTube link in chat and it joins a queue. Most streamers get this from a chat bot's media request feature (StreamElements, Nightbot and similar), which only covers the platforms that bot supports, with the player on the bot's website.
+
+**What this version adds:** it runs through Streamer.bot, so one queue takes requests from Twitch, YouTube and Kick at once, with channel points on Twitch and automatic refunds for refused requests. The player is your own page, and mods run it from chat.
+
 Viewers request YouTube songs from chat or with channel points. Songs play one after another, a now-playing card shows the song and who asked for it, and mods control playback from chat.
 
 **Platforms:** Twitch, YouTube and Kick. On Twitch, `!sr` is for subs, VIPs and mods; everyone else uses the channel points reward. On YouTube and Kick (no channel points), everyone can use `!sr`.
