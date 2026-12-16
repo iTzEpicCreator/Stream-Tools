@@ -1,6 +1,6 @@
 # Stream-Tools
 
-Streamer.bot actions and OBS / TikTok LIVE Studio overlays used on stream. Each folder has its own setup guide. See [CHANGELOG.md](CHANGELOG.md) for what's changed.
+Streamer.bot actions and OBS / TikTok LIVE Studio overlays used on stream. Each folder has its own setup guide.
 
 | Tool | What it does | Platforms | Guide |
 | --- | --- | --- | --- |
